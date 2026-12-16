@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>บุคคล หรือ นิติบุคคล: เทียบภาษีก่อนจดบริษัท</title>
+<meta name="description" content="เทียบภาษีระหว่างทำธุรกิจในนามบุคคลธรรมดากับจดบริษัท ดูจุดคุ้ม และวางแผนเงินเดือน เงินปันผล ของเจ้าของกับบริษัท ปีภาษี 2569">
+<meta name="theme-color" content="#0e5e6f">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Kanit:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#fff;--tint:#eef7f8;--ink:#1d2b33;--muted:#5d6b73;--deep:#0e5e6f;--deep-2:#0a4a58;--teal:#1a8a9a;
+  --aqua-l:#bfe6e8;--line:#dbe5e8;--ctl:#7b9098;--risk:#b4501b;--good:#0e7f5a;
+  --c-ind:#d9641e;--c-co:#1291a4;--c-div:#7d5fc4;--c-cost:#b5306a;--c-own:#3f525c;--c-keep:#8795a0;
+  --fd:Kanit,"IBM Plex Sans Thai","Leelawadee UI",system-ui,sans-serif;
+  --fb:"IBM Plex Sans Thai","Leelawadee UI",Sarabun,system-ui,sans-serif;
+  --fs-xs:.8125rem;--fs-s:.9375rem;--fs-m:1.125rem;--fs-l:1.5rem;
+  --z-sticky:10;--z-bar:20;--z-tip:30;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{margin:0;background:var(--tint);color:var(--ink);font:400 var(--fs-s)/1.65 var(--fb)}
+h1,h2,h3,p,ul,figure{margin:0}
+ul{padding:0;list-style:none}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--deep);outline-offset:2px}
+[tabindex]:focus:not(:focus-visible){outline:none}
+[hidden]{display:none !important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-48px;background:#fff;color:var(--deep);padding:8px 12px;border-radius:4px;z-index:var(--z-tip)}
+.skip:focus{top:8px}
+.n{font-variant-numeric:tabular-nums}
+
+/* ส่วนหัว */
+.top{background:var(--deep);color:#fff;border-bottom:3px solid var(--teal)}
+.wrap{max-width:1280px;margin:0 auto;padding:0 24px}
+.top .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding-top:18px;padding-bottom:14px}
+.top h1{font:600 var(--fs-l)/1.25 var(--fd)}
+.top p{color:#d3ecef;font-size:var(--fs-xs);margin-top:2px}
+.by{font:500 var(--fs-s)/1.4 var(--fd);white-space:nowrap}
+.top :focus-visible{outline-color:#fff}
+.tabbar{background:#fff;border-bottom:1px solid var(--line)}
+.tabs{display:flex;gap:28px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tabs button{appearance:none;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted);font:500 var(--fs-s)/1.4 var(--fd);padding:13px 0 10px;cursor:pointer;white-space:nowrap;transition:color .16s var(--ease),border-color .16s var(--ease)}
+.tabs button:hover{color:var(--deep)}
+.tabs button[aria-selected=true]{color:var(--deep);border-bottom-color:var(--deep)}
+
+/* โครงหน้า */
+.page{max-width:1280px;margin:0 auto;padding:24px 24px 40px;display:grid;grid-template-columns:minmax(300px,372px) minmax(0,1fr);grid-template-areas:"ctl head" "ctl rest";gap:20px 28px;align-items:start}
+.head{grid-area:head;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
+.rest{grid-area:rest;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;min-width:0}
+.controls{grid-area:ctl;position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;overscroll-behavior:contain}
+.card{background:var(--paper);border:1px solid var(--line);border-top:2px solid var(--teal);padding:20px 22px}
+.card > h2,.card figcaption h2{font:600 var(--fs-m)/1.4 var(--fd);color:var(--deep);text-wrap:balance}
+.card > h2 + *{margin-top:12px}
+.sub{color:var(--muted);font-size:var(--fs-xs);max-width:70ch;margin-top:4px}
+
+/* ข้อสรุป */
+.verdict{padding:4px 0 0}
+.v-ctx{color:var(--muted);font-size:var(--fs-s)}
+.v-ctx b{color:var(--ink);font-weight:600}
+.v-main{font:600 clamp(1.5rem,1.05rem + 1.7vw,2.25rem)/1.3 var(--fd);color:var(--deep);text-wrap:balance;margin-top:2px}
+.nw{white-space:nowrap}
+.v-main .key{display:inline-block;width:.5em;height:.5em;margin-right:.32em;vertical-align:.12em}
+.v-sub{margin-top:8px;font-size:var(--fs-s);max-width:72ch;text-wrap:pretty}
+.v-sub b{font-weight:600}
+.v-act{margin-top:12px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+/* ปุ่ม */
+.btn{appearance:none;border:1px solid var(--deep);background:var(--deep);color:#fff;font:500 var(--fs-s)/1.3 var(--fd);padding:8px 14px;border-radius:4px;cursor:pointer;transition:background .16s var(--ease)}
+.btn:hover{background:var(--deep-2)}
+.btn:active{background:#083c48}
+.btn.ghost{background:#fff;color:var(--deep)}
+.btn.ghost:hover{background:var(--tint)}
+.btn:disabled{opacity:.5;cursor:default}
+.link-btn{appearance:none;border:0;background:none;color:var(--deep);font-weight:500;padding:4px 0;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.link-btn:hover{color:var(--deep-2)}
+.tag{display:inline-flex;align-items:center;gap:4px;font-size:var(--fs-xs);font-weight:600;line-height:1.3;padding:2px 8px;border-radius:999px;border:1px solid currentColor;white-space:nowrap}
+.tag.good{color:var(--good)}
+.tag.risk{color:var(--risk)}
+
+/* แผงกรอกข้อมูล */
+.controls h2{font:600 var(--fs-m)/1.4 var(--fd);color:var(--deep)}
+.grp + .grp{margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.grp > h3{font:600 var(--fs-s)/1.4 var(--fd);color:var(--deep);margin-bottom:8px}
+.field{margin-top:14px}
+.field:first-child{margin-top:0}
+.f-label{display:block;font-weight:600;line-height:1.4}
+.f-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.f-val{font:600 var(--fs-s)/1.3 var(--fd);color:var(--deep);white-space:nowrap}
+.f-num{position:relative;margin-top:6px}
+.f-num input{width:100%;font:600 var(--fs-m)/1.3 var(--fd);padding:8px 96px 8px 12px;border:1px solid var(--ctl);border-radius:4px;background:#fff;text-align:right;font-variant-numeric:tabular-nums}
+.f-num.sm input{font-size:var(--fs-s);padding-top:6px;padding-bottom:6px}
+.f-num input:hover{border-color:var(--deep)}
+.f-unit{position:absolute;right:12px;top:50%;transform:translateY(-50%);color:var(--muted);font-size:var(--fs-xs);pointer-events:none}
+.f-hint{color:var(--muted);font-size:var(--fs-xs);line-height:1.5;margin-top:4px}
+.f-select{width:100%;margin-top:6px;padding:8px 10px;border:1px solid var(--ctl);border-radius:4px;background:#fff}
+.f-check{display:flex;gap:10px;align-items:flex-start;cursor:pointer}
+.f-check input{width:18px;height:18px;margin:3px 0 0;accent-color:var(--deep);flex:none}
+.seg{display:flex;margin-top:6px;border:1px solid var(--ctl);border-radius:4px;overflow:hidden}
+.seg button{flex:1 1 0;appearance:none;border:0;border-left:1px solid var(--ctl);background:#fff;padding:7px 6px;font-size:var(--fs-xs);line-height:1.35;cursor:pointer;transition:background .16s var(--ease),color .16s var(--ease)}
+.seg button:first-child{border-left:0}
+.seg button:hover{background:var(--tint)}
+.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
+.seg button:focus-visible{outline-offset:-3px}
+.seg button[aria-pressed=true]:focus-visible{outline-color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{appearance:none;border:1px solid var(--ctl);background:#fff;border-radius:999px;padding:4px 12px;font-size:var(--fs-xs);line-height:1.5;cursor:pointer;transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
+.chip:hover{border-color:var(--deep);background:var(--tint)}
+.chip[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:#fff}
+details.more{margin-top:18px;border-top:1px solid var(--line);padding-top:6px}
+details.more > summary,details.details > summary{cursor:pointer;font:600 var(--fs-s)/1.4 var(--fd);color:var(--deep);padding:8px 0;list-style:none;display:flex;align-items:center;gap:8px}
+details > summary::-webkit-details-marker{display:none}
+details.more > summary::before,details.details > summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .18s var(--ease);flex:none;margin-left:2px}
+details[open] > summary::before{transform:rotate(45deg)}
+details.more .grp:first-of-type{margin-top:6px}
+.ctl-foot{margin-top:18px;padding-top:14px;border-top:1px solid var(--line)}
+
+/* แถบเลื่อน */
+input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:30px;margin:4px 0 0;background:transparent;cursor:pointer;--pct:0%}
+input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:999px;background:linear-gradient(to right,var(--deep) var(--pct),#c5d3d8 var(--pct))}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;margin-top:-8px;border-radius:50%;background:var(--deep);border:3px solid #fff;box-shadow:0 0 0 1px var(--deep)}
+input[type=range]::-moz-range-track{height:6px;border-radius:999px;background:#c5d3d8}
+input[type=range]::-moz-range-progress{height:6px;border-radius:999px;background:var(--deep)}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:var(--deep);border:3px solid #fff;box-shadow:0 0 0 1px var(--deep)}
+input[type=range]:focus-visible{outline:none}
+input[type=range]:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 1px var(--deep),0 0 0 5px var(--aqua-l)}
+input[type=range]:focus-visible::-moz-range-thumb{box-shadow:0 0 0 1px var(--deep),0 0 0 5px var(--aqua-l)}
+.ends{display:flex;justify-content:space-between;color:var(--muted);font-size:var(--fs-xs);line-height:1.3;margin-top:-2px}
+
+/* กราฟ */
+.chart-card{padding-bottom:14px}
+.readout{display:flex;flex-wrap:wrap;gap:10px 32px;margin-top:12px}
+.ro{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:baseline}
+.ro .sw{align-self:center}
+.ro-name{font-weight:600}
+.ro-val{grid-column:2;font:600 var(--fs-l)/1.25 var(--fd)}
+.ro-val small{font:400 var(--fs-xs)/1.4 var(--fb);color:var(--muted);margin-left:4px}
+.ro-note{grid-column:2;color:var(--muted);font-size:var(--fs-xs);line-height:1.45}
+.sw{display:inline-block;width:12px;height:12px;border-radius:2px;flex:none}
+.sw.ref{height:0;width:18px;border-radius:0;border-top:2px dashed var(--muted)}
+.sw.total{height:3px;width:18px;border-radius:0;background:var(--ink)}
+.chart{position:relative;margin-top:12px;min-height:300px}
+.chart svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.chart text{font-family:var(--fb);font-size:12px;fill:var(--muted)}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .axis{stroke:#9fb0b6;stroke-width:1}
+.chart .ln{fill:none;stroke-width:2.25;stroke-linejoin:round;stroke-linecap:round}
+.chart .ref{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:6 4}
+.chart .mark{stroke:var(--ink);stroke-width:1}
+.chart .gap{stroke:var(--ink);stroke-width:3;stroke-linecap:round}
+.chart .cross{stroke:var(--ctl);stroke-width:1}
+.chart .dot{stroke:#fff;stroke-width:2}
+.chart text.lab{font-size:13px;font-weight:600;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.chart text.reflab{font-size:12.5px;font-weight:500;fill:var(--ink);paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.chart text.unit{font-size:12px;fill:var(--muted)}
+.chart .hit{fill:transparent;cursor:crosshair}
+.chart .grip{cursor:ew-resize}
+.chart-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-top:6px;color:var(--muted);font-size:var(--fs-xs)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;margin-top:12px;font-size:var(--fs-xs)}
+.legend li{display:flex;align-items:center;gap:7px}
+.lg-val{font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.sw.line{height:3px;width:18px;border-radius:2px}
+
+/* แท่งซ้อน */
+.sbars{margin-top:14px;display:grid;gap:14px}
+.sbar-row{display:grid;grid-template-columns:118px minmax(0,1fr);align-items:center;column-gap:12px}
+.sbar-name{font-weight:600;line-height:1.35}
+.sbar-line{display:flex;align-items:center;gap:10px;min-width:0}
+.sbar{display:flex;gap:2px;height:24px;flex:0 0 auto;width:calc((100% - 104px) * var(--w,0));min-width:0}
+.sbar .seg-b{flex:1 1 0;min-width:3px}
+.sbar .seg-b:last-child{border-radius:0 4px 4px 0}
+.sbar .seg-b:focus-visible{outline-offset:1px}
+.sbar-total{font:600 var(--fs-m)/1.2 var(--fd);white-space:nowrap}
+.sbar-zero{color:var(--muted);font-size:var(--fs-xs)}
+
+/* แท่งแบ่งส่วน (เงินก้อนเดียวไปไหนบ้าง) */
+.split{display:flex;gap:2px;height:28px;margin-top:14px}
+.split .blk{flex:1 1 0;min-width:4px;border-radius:4px}
+.split .blk:focus-visible{outline-offset:1px}
+
+/* แถวจัดอันดับ */
+.rank{margin-top:14px;display:grid;gap:16px}
+.rank-row{display:grid;gap:5px}
+.rank-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.rank-name{font-weight:600}
+.rank-line{display:flex;align-items:center;gap:12px}
+.rank-track{flex:1 1 auto;height:24px;display:flex;gap:2px;min-width:0}
+.rk-seg{flex:1 1 0;min-width:3px}
+.rk-seg:last-of-type{border-radius:0 4px 4px 0}
+.rk-rest{flex:1 1 0}
+.rank-no{color:var(--muted);font-size:var(--fs-xs)}
+.rank-row.off .rank-name{color:var(--muted)}
+.rank-val{flex:0 0 auto;min-width:168px;text-align:right;line-height:1.3}
+.rank-val b{font:600 var(--fs-m)/1.2 var(--fd)}
+.rank-val span{display:block}
+.rank-val .rank-tax{color:var(--muted);font-size:var(--fs-xs)}
+.rank-note{color:var(--muted);font-size:var(--fs-xs);line-height:1.5}
+
+/* ตาราง */
+.tbl-wrap{overflow-x:auto;margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:var(--fs-s)}
+th,td{padding:7px 10px;text-align:left;vertical-align:top;line-height:1.45}
+thead th{background:var(--deep);color:#fff;font-weight:500;white-space:nowrap}
+tbody td,tbody th{border-bottom:1px solid var(--line)}
+tbody th{font-weight:400}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr.sum td,tr.sum th{font-weight:600;border-top:1px solid var(--ctl)}
+tr.total td,tr.total th{font-weight:600;background:var(--tint)}
+tr.sec th{font:600 var(--fs-s)/1.4 var(--fd);color:var(--deep);background:#fff;padding-top:14px;border-bottom:1px solid var(--ctl)}
+tr.here td,tr.here th{background:#e3f3f4;font-weight:600}
+td.best{font-weight:600;color:var(--good)}
+.wide th[scope=row]{position:sticky;left:0;z-index:1;background:#fff;white-space:nowrap}
+.wide tr.total th[scope=row]{background:var(--tint)}
+.wide tr.here th[scope=row]{background:#e3f3f4}
+.wide thead th:first-child{position:sticky;left:0;z-index:1}
+.two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:8px 28px}
+.two-col h3{font:600 var(--fs-s)/1.4 var(--fd);color:var(--deep);margin-top:12px;display:flex;align-items:center;gap:8px}
+details.details{padding-top:10px;padding-bottom:10px}
+details.details[open]{padding-bottom:20px}
+.notes{margin-top:10px;display:grid;gap:8px}
+.notes li{padding-left:16px;position:relative;max-width:78ch}
+.notes li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;background:var(--teal)}
+.kv{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 20px;align-items:baseline}
+.kv dt{margin:0}
+.kv dd{margin:0;font:600 var(--fs-m)/1.3 var(--fd);text-align:right;white-space:nowrap}
+.kv .kv-note{grid-column:1 / -1;color:var(--muted);font-size:var(--fs-xs);margin:-4px 0 0;max-width:78ch}
+.disclaimer{color:var(--muted);font-size:var(--fs-xs);line-height:1.65;padding:0 2px;display:grid;gap:8px}
+.disclaimer p{max-width:86ch}
+.disclaimer b{color:var(--ink);font-weight:600}
+footer{border-top:1px solid var(--line);background:#fff;color:var(--muted);font-size:var(--fs-xs)}
+footer .wrap{padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;gap:6px 20px;justify-content:space-between}
+
+/* tooltip */
+.tip{position:fixed;z-index:var(--z-tip);left:0;top:0;background:var(--ink);color:#fff;padding:9px 11px;border-radius:4px;font-size:var(--fs-xs);line-height:1.5;pointer-events:none;max-width:min(320px,calc(100vw - 16px))}
+.tip-h{font-weight:600;margin-bottom:3px}
+.tip-r{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center}
+.tip-r b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+.tip-r .sw{width:9px;height:9px}
+.tip-f{margin-top:4px;padding-top:4px;border-top:1px solid #4a5a63;color:#dfe9ec}
+
+/* แถบสรุปบนมือถือ */
+.mbar{position:fixed;left:0;right:0;bottom:0;z-index:var(--z-bar);background:var(--deep);color:#fff;border-top:3px solid var(--teal);padding:9px 16px calc(9px + env(safe-area-inset-bottom));display:none;align-items:center;justify-content:space-between;gap:12px}
+.mbar-text{font:500 var(--fs-s)/1.35 var(--fd);min-width:0}
+.mbar a{color:#fff;font-size:var(--fs-xs);white-space:nowrap;text-underline-offset:3px}
+
+@media (max-width:899px){
+  .page{grid-template-columns:minmax(0,1fr);grid-template-areas:"head" "ctl" "rest";padding:16px 16px 84px;gap:16px}
+  .controls{position:static;max-height:none;overflow:visible}
+  .wrap{padding:0 16px}
+  .top .wrap{padding-top:14px;padding-bottom:12px;align-items:flex-start}
+  .top h1{font-size:var(--fs-m)}
+  .card{padding:16px}
+  .tabs{gap:20px}
+  .mbar.on{display:flex}
+  .rank-line{flex-wrap:wrap;gap:4px 12px}
+  .rank-track{flex-basis:100%}
+  .rank-val{text-align:left;min-width:0}
+  .rank-val span{display:inline;margin-right:10px}
+}
+@media (max-width:540px){
+  .sbar-row{grid-template-columns:minmax(0,1fr);row-gap:4px}
+  .sbar{width:calc((100% - 96px) * var(--w,0))}
+  .ro-val{font-size:var(--fs-m)}
+  .readout{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+  .top p{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *,*::before,*::after{transition-duration:.01ms !important;animation-duration:.01ms !important}
+}
+@media print{
+  .tabbar,.controls,.mbar,.chart-foot,.skip{display:none !important}
+  .page{display:block;padding:0}
+  body{background:#fff}
+  .card{break-inside:avoid;margin-bottom:12px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">ข้ามไปเนื้อหา</a>
+
+<header class="top">
+  <div class="wrap">
+    <div>
+      <h1>บุคคล หรือ นิติบุคคล</h1>
+      <p>เทียบภาษีก่อนจดบริษัท และวางแผนเงินของเจ้าของกับบริษัท ปีภาษี 2569</p>
+    </div>
+    <div class="by">CPA ตัวอ้วน</div>
+  </div>
+</header>
+
+<nav class="tabbar" aria-label="เลือกเครื่องมือ">
+  <div class="wrap">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="t-compare" aria-controls="p-compare" aria-selected="true">จดบริษัทคุ้มไหม</button>
+      <button type="button" role="tab" id="t-plan" aria-controls="p-plan" aria-selected="false" tabindex="-1">โยกเงินเจ้าของกับบริษัท</button>
+      <button type="button" role="tab" id="t-chunk" aria-controls="p-chunk" aria-selected="false" tabindex="-1">เอาเงินก้อนออกทางไหน</button>
+    </div>
+  </div>
+</nav>
+
+<main id="main">
+
+  <!-- แท็บ 1: จดบริษัทคุ้มไหม -->
+  <section class="page" id="p-compare" role="tabpanel" aria-labelledby="t-compare" tabindex="-1">
+    <div class="head">
+      <div class="verdict" id="c-verdict"></div>
+      <figure class="card chart-card">
+        <figcaption>
+          <h2>ภาษีต่อปีของแต่ละทาง ตามระดับรายได้</h2>
+          <div class="readout" id="c-readout"></div>
+        </figcaption>
+        <div class="chart" id="c-chart"></div>
+        <div class="chart-foot">
+          <span>ลากบนกราฟ หรือเลื่อนแถบรายได้ เพื่อดูว่าผลเปลี่ยนอย่างไร</span>
+          <button type="button" class="link-btn" id="c-table-btn" aria-expanded="false" aria-controls="c-table">ดูเป็นตาราง</button>
+        </div>
+        <div class="tbl-wrap wide" id="c-table" hidden></div>
+      </figure>
+    </div>
+    <aside class="controls card" id="c-controls" aria-label="ข้อมูลธุรกิจของคุณ"></aside>
+    <div class="rest">
+      <section class="card">
+        <h2>ภาษีของแต่ละทางมาจากอะไร</h2>
+        <p class="sub" id="c-bars-sub"></p>
+        <div class="sbars" id="c-bars"></div>
+        <ul class="legend" id="c-bars-legend"></ul>
+      </section>
+      <section class="card">
+        <h2>เงินทั้งปีของเจ้าของ</h2>
+        <div class="tbl-wrap" id="c-summary"></div>
+      </section>
+      <section class="card">
+        <h2>ข้อสังเกตจากตัวเลขชุดนี้</h2>
+        <ul class="notes" id="c-notes"></ul>
+      </section>
+      <details class="card details" id="c-details">
+        <summary>ดูวิธีคิดทีละบรรทัด</summary>
+        <div class="two-col" id="c-detail-body"></div>
+      </details>
+      <section class="disclaimer" aria-label="ข้อจำกัดของเครื่องมือ">
+        <p><b>ตัวเลขนี้เป็นการประมาณเพื่อวางแผน</b> ไม่ใช่คำแนะนำทางภาษีเฉพาะราย ก่อนตัดสินใจจดบริษัทควรปรึกษาผู้สอบบัญชีหรือที่ปรึกษาภาษี</p>
+        <p><b>ยังไม่ได้รวม:</b> ภาษีมูลค่าเพิ่ม ประกันสังคม รายจ่ายต้องห้ามและการปรับปรุงกำไรทางภาษี ค่าจดทะเบียนบริษัทครั้งแรก และเงินได้อื่นของเจ้าของนอกจากที่กรอก ค่าใช้จ่ายของธุรกิจคิดเป็นสัดส่วนเดียวกันทุกระดับรายได้</p>
+        <p><b>อัตราภาษี:</b> ปีภาษี 2569 ตามคำแนะนำการกรอกแบบ ภ.ง.ด.94 และ ภ.ง.ด.51 ของกรมสรรพากร ตรวจเมื่อ 16 ธ.ค. 2569</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- แท็บ 2: โยกเงินเจ้าของกับบริษัท -->
+  <section class="page" id="p-plan" role="tabpanel" aria-labelledby="t-plan" tabindex="-1" hidden>
+    <div class="head">
+      <div class="verdict" id="o-verdict"></div>
+      <section class="card">
+        <h2>กำไรของบริษัทหนึ่งปี ไปอยู่ที่ไหนบ้าง</h2>
+        <div class="split" id="o-split" role="group" aria-label="ส่วนแบ่งของกำไรก่อนจ่ายเจ้าของ"></div>
+        <ul class="legend" id="o-split-legend"></ul>
+      </section>
+      <figure class="card chart-card">
+        <figcaption>
+          <h2>ภาษีทั้งระบบ เมื่อโยกเงินเดือนของเจ้าของ</h2>
+          <p class="sub" id="o-chart-sub"></p>
+          <ul class="legend" id="o-chart-legend"></ul>
+        </figcaption>
+        <div class="chart" id="o-chart"></div>
+        <div class="chart-foot">
+          <span>ลากบนกราฟ หรือเลื่อนแถบเงินเดือน เพื่อโยกเงินระหว่างเจ้าของกับบริษัท</span>
+          <button type="button" class="link-btn" id="o-table-btn" aria-expanded="false" aria-controls="o-table">ดูเป็นตาราง</button>
+        </div>
+        <div class="tbl-wrap wide" id="o-table" hidden></div>
+      </figure>
+    </div>
+    <aside class="controls card" id="o-controls" aria-label="ข้อมูลบริษัทและเจ้าของ"></aside>
+    <div class="rest">
+      <section class="card">
+        <h2>สรุปแผนนี้ เทียบกับจุดที่ภาษีรวมต่ำสุด</h2>
+        <div class="tbl-wrap" id="o-summary"></div>
+      </section>
+      <section class="card">
+        <h2>ข้อสังเกตจากตัวเลขชุดนี้</h2>
+        <ul class="notes" id="o-notes"></ul>
+      </section>
+      <section class="disclaimer" aria-label="ข้อจำกัดของเครื่องมือ">
+        <p><b>ตัวเลขนี้เป็นการประมาณเพื่อวางแผน</b> เงินเดือนกรรมการต้องสมควรกับหน้าที่งาน มีมติหรือสัญญาจ้าง และหักภาษี ณ ที่จ่ายนำส่ง ภ.ง.ด.1 เงินปันผลต้องมีกำไรสะสม กันสำรองตามกฎหมาย และมีมติจ่าย</p>
+        <p><b>ยังไม่ได้รวม:</b> ประกันสังคม รายจ่ายต้องห้ามและการปรับปรุงกำไรทางภาษี และเงินปันผลจากบริษัทอื่นของเจ้าของ</p>
+        <p><b>อัตราที่ใช้:</b> ภาษีเงินได้นิติบุคคลและบุคคลธรรมดาปีภาษี 2569 เงินปันผลหัก ณ ที่จ่าย 10% ค่าเช่าหักค่าใช้จ่ายเหมา 30% ดอกเบี้ยหัก ณ ที่จ่าย 15% และภาษีธุรกิจเฉพาะ 3.3%</p>
+      </section>
+    </div>
+  </section>
+
+  <!-- แท็บ 3: เอาเงินก้อนออกทางไหน -->
+  <section class="page" id="p-chunk" role="tabpanel" aria-labelledby="t-chunk" tabindex="-1" hidden>
+    <div class="head">
+      <div class="verdict" id="k-verdict"></div>
+      <section class="card">
+        <h2>เงินก้อนเดียวกัน เอาออกแต่ละทางถึงมือเท่าไร</h2>
+        <p class="sub">เทียบกับตอนนี้ที่เงินก้อนนี้ยังค้างเป็นกำไรในบริษัท เรียงจากถึงมือมากไปน้อย</p>
+        <ul class="legend" id="k-legend"></ul>
+        <div class="rank" id="k-rank"></div>
+      </section>
+    </div>
+    <aside class="controls card" id="k-controls" aria-label="ข้อมูลบริษัทและกรรมการ"></aside>
+    <div class="rest">
+      <section class="card">
+        <h2>ตัวเลขที่ใช้ตัดสินใจ</h2>
+        <dl class="kv" id="k-keys"></dl>
+      </section>
+      <details class="card details" id="k-details" open>
+        <summary>ดูตารางเทียบทุกวิธี</summary>
+        <div class="tbl-wrap wide" id="k-table"></div>
+      </details>
+      <details class="card details" id="k-decide">
+        <summary>ตารางตัดสินใจ: ภาษีของเงิน 100 บาทที่เอาออกแต่ละวิธี</summary>
+        <div class="tbl-wrap wide" id="k-decide-table"></div>
+        <ul class="notes" id="k-decide-notes"></ul>
+      </details>
+      <section class="disclaimer" aria-label="ข้อจำกัดของเครื่องมือ">
+        <p><b>ตัวเลขนี้เป็นการประมาณเพื่อวางแผน</b> ทุกวิธีต้องมีข้อเท็จจริงรองรับ ค่าเช่าต้องมีสัญญาและบริษัทใช้พื้นที่จริงในราคาตลาด ดอกเบี้ยต้องมีเงินกู้จริงและสัญญากู้ เงินเดือนต้องสมควรกับหน้าที่งาน</p>
+        <p><b>อัตราที่ใช้:</b> ค่าเช่าหักค่าใช้จ่ายเหมา 30% หัก ณ ที่จ่าย 5% อากรและภาษีที่ดิน 0.1% ดอกเบี้ยหัก ณ ที่จ่าย 15% ภาษีธุรกิจเฉพาะ 3.3% เงินปันผลหัก ณ ที่จ่าย 10%</p>
+      </section>
+    </div>
+  </section>
+
+</main>
+
+<div class="mbar" id="mbar">
+  <span class="mbar-text" id="mbar-text"></span>
+  <a href="#main" id="mbar-link">ดูกราฟ</a>
+</div>
+<div class="sr" id="live" aria-live="polite"></div>
+
+<footer>
+  <div class="wrap">
+    <span>CPA ตัวอ้วน · เครื่องมือประมาณภาษีเพื่อการวางแผน ปีภาษี 2569</span>
+    <span>ตัวเลขที่กรอกคำนวณในเครื่องของคุณ ไม่ถูกส่งไปที่ใด</span>
+  </div>
+</footer>
+
+<script src="tax-core.js?v=1"></script>
+<script src="ui.js?v=1"></script>
+<script src="compare.js?v=1"></script>
+<script src="owner.js?v=1"></script>
+<script src="main.js?v=1"></script>
+</body>
+</html>
