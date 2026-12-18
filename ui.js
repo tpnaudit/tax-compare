@@ -19,6 +19,7 @@
     return (v.charAt(0) === '-' ? '−' + v.slice(1) : v) + '%';
   }
   function axis(v) {
+    if (Math.abs(v) >= 1e8) return nf.format(Math.round(v / 1e6)) + ' ล้าน';
     if (Math.abs(v) >= 1e6) return (Math.round(v / 1e4) / 100) + ' ล้าน';
     return nf.format(Math.round(v));
   }
@@ -34,7 +35,17 @@
   function niceRound(v) {
     if (v < 1e6) return roundTo(v, 10000);
     if (v < 5e6) return roundTo(v, 50000);
-    return roundTo(v, 100000);
+    if (v < 5e7) return roundTo(v, 100000);
+    if (v < 5e8) return roundTo(v, 1000000);
+    return roundTo(v, 10000000);
+  }
+  /** ปลายแถบเลื่อนที่ขยายตามตัวเลขที่พิมพ์: ไม่เกิน base ใช้ base, เกินแล้วขยายเป็น 1-2-5 ที่มากกว่าค่านั้น 25% */
+  function growMax(base, v) {
+    if (!(v > base)) return base;
+    var t = v * 1.25, p = Math.pow(10, Math.floor(Math.log(t) / Math.LN10));
+    var steps = [1, 2, 5, 10];
+    for (var i = 0; i < steps.length; i++) if (steps[i] * p >= t) return steps[i] * p;
+    return 10 * p;
   }
 
   // ---------- DOM ----------
@@ -170,7 +181,17 @@
     var wrap = h('div', { class: 'field' }, [h('label', { class: 'f-label', for: id, text: cfg.label }), box]);
     function maxOf() { return typeof cfg.max === 'function' ? cfg.max() : (cfg.max === undefined ? 1e12 : cfg.max); }
     function minOf() { return typeof cfg.min === 'function' ? cfg.min() : (cfg.min || 0); }
-    function sliderMax() { var m = cfg.slider.max; return typeof m === 'function' ? m() : m; }
+    // slider.grow = ปลายแถบเลื่อนปกติ ถ้าพิมพ์ตัวเลขเกินจะขยายปลายให้ (ไม่ขยายระหว่างลาก เพื่อไม่ให้ปุ่มกระโดด)
+    var curMax = null, dragging = false;
+    function regrow(shrink) {
+      if (!(cfg.slider && cfg.slider.grow)) return;
+      var m = growMax(cfg.slider.grow, cfg.get());
+      curMax = (shrink || curMax === null) ? m : Math.max(curMax, m);   // หดเฉพาะตอนพิมพ์ตัวเลขใหม่
+    }
+    function sliderMax() {
+      if (cfg.slider.grow) { if (curMax === null) regrow(); return curMax; }
+      var m = cfg.slider.max; return typeof m === 'function' ? m() : m;
+    }
     var curve = cfg.slider && cfg.slider.curve ? cfg.slider.curve : 1;
     function toPos(v) { var m = sliderMax(); if (!(m > 0)) return 0; return Math.round(1000 * Math.pow(clamp(v / m, 0, 1), 1 / curve)); }
     function fromPos(p) {
@@ -183,7 +204,9 @@
       ends = h('div', { class: 'ends', 'aria-hidden': 'true' }, [h('span', { text: '0' }), h('span')]);
       wrap.appendChild(range);
       wrap.appendChild(ends);
+      range.addEventListener('change', function () { dragging = false; regrow(); paint(); });
       range.addEventListener('input', function () {
+        dragging = true;
         var v = fromPos(+range.value);
         cfg.set(v);
         input.value = baht(cfg.get());
@@ -205,6 +228,7 @@
       var v = parseNum(input.value);
       if (v === null) return;
       cfg.set(clamp(v, minOf(), maxOf()));
+      regrow(true);
       paint();
       cfg.change();
     });
@@ -215,6 +239,7 @@
     function sync() {
       if (cfg.show) wrap.hidden = !cfg.show();
       if (document.activeElement !== input) input.value = baht(cfg.get());
+      if (!dragging) regrow();
       paint();
       setHint(hint, cfg.hint);
     }
@@ -617,6 +642,6 @@
     tip: tip, untip: untip, tipBody: tipBody, bindTip: bindTip,
     moneyField: moneyField, pctField: pctField, segField: segField, checkField: checkField,
     selectField: selectField, chipField: chipField, panel: panel,
-    phrase: phrase, chunks: chunks, keepUnits: keepUnits, niceAxis: niceAxis, niceRange: niceRange, ticksWithin: ticksWithin, LineChart: LineChart, stackBar: stackBar
+    phrase: phrase, chunks: chunks, keepUnits: keepUnits, niceAxis: niceAxis, niceRange: niceRange, growMax: growMax, ticksWithin: ticksWithin, LineChart: LineChart, stackBar: stackBar
   };
 })();

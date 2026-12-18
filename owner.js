@@ -26,15 +26,15 @@
 
   // ---------- ช่องกรอกที่ใช้ทั้งสองแท็บ ----------
   function money(label, key, change, extra) {
-    var cfg = { label: label, small: true, max: 1000000000, get: function () { return S[key]; }, set: function (v) { S[key] = v; }, change: change };
+    var cfg = { label: label, small: true, max: Infinity, get: function () { return S[key]; }, set: function (v) { S[key] = v; }, change: change };
     if (extra) for (var k in extra) cfg[k] = extra[k];
     return U.moneyField(cfg);
   }
   function fProfit(change) {
     return U.moneyField({
-      label: 'กำไรของบริษัทก่อนจ่ายเจ้าของ ต่อปี', max: 1000000000,
+      label: 'กำไรของบริษัทก่อนจ่ายเจ้าของ ต่อปี', max: Infinity,
       get: function () { return S.profitBefore; }, set: function (v) { S.profitBefore = v; },
-      slider: { max: 20000000, curve: 2, round: U.niceRound },
+      slider: { grow: 20000000, curve: 2, round: U.niceRound },
       hint: 'กำไรก่อนภาษี ก่อนหักเงินเดือน ค่าเช่า และดอกเบี้ยที่จ่ายให้เจ้าของ', change: change
     });
   }

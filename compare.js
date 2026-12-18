@@ -73,10 +73,10 @@
       change: function () { pnl.sync(); change(); }
     });
     var amtF = U.moneyField({
-      label: 'ต่อปี', small: true, max: 500000000,
+      label: 'ต่อปี', small: true, max: Infinity,
       get: function () { return l.amount; },
       set: function (v) { if (l.expMode === 'baht' && l.amount > 0 && l.expense > v) l.expense = v; l.amount = v; },
-      slider: { max: 30000000, curve: 2, round: U.niceRound }, change: function () { pnl.sync(); change(); }
+      slider: { grow: 30000000, curve: 2, round: U.niceRound }, change: function () { pnl.sync(); change(); }
     });
     var modeF = U.segField({
       label: 'ค่าใช้จ่ายจริงของรายได้นี้',
@@ -165,7 +165,7 @@
       change: function () { pnl.sync(); change(); }
     });
     var allowF = U.moneyField({
-      label: 'ค่าลดหย่อนรวมของคุณ', small: true, max: 5000000,
+      label: 'ค่าลดหย่อนรวมของคุณ', small: true, max: Infinity,
       get: function () { return S.allowances; }, set: function (v) { S.allowances = v; },
       hint: 'ส่วนตัว 60,000 บาท บวกประกัน กองทุน บุตร และพ่อแม่ที่ใช้สิทธิ์ได้', change: change
     });
@@ -181,7 +181,7 @@
       change: function () { pnl.sync(); change(); }
     });
     var salF = U.moneyField({
-      label: 'เงินเดือนต่อเดือน', unit: 'บาท/เดือน', small: true, max: 10000000,
+      label: 'เงินเดือนต่อเดือน', unit: 'บาท/เดือน', small: true, max: Infinity,
       get: function () { return S.salary / 12; }, set: function (v) { S.salary = v * 12; },
       show: function () { return S.salaryMode === 'manual'; }, change: change
     });
@@ -204,7 +204,7 @@
       change: change
     });
     var costF = U.moneyField({
-      label: 'ค่าทำบัญชีและสอบบัญชีของบริษัทต่อปี', small: true, max: 5000000,
+      label: 'ค่าทำบัญชีและสอบบัญชีของบริษัทต่อปี', small: true, max: Infinity,
       get: function () { return S.companyCost; }, set: function (v) { S.companyCost = v; },
       hint: 'รวมค่าทำบัญชี สอบบัญชี ยื่นแบบ และค่าธรรมเนียมรายปี ทางบุคคลธรรมดาไม่มีส่วนนี้', change: change
     });
@@ -262,7 +262,7 @@
     if (beMemo.key !== k) beMemo = { key: k, val: T.breakevens(S) };
     return beMemo.val;
   }
-  var LADDER = [1e6, 2e6, 3e6, 5e6, 1e7, 2e7, 3e7, 5e7, 1e8, 2e8, 5e8];
+  var LADDER = [1e6, 2e6, 3e6, 5e6, 1e7, 2e7, 3e7, 5e7, 1e8, 2e8, 5e8, 1e9, 2e9, 5e9, 1e10, 2e10, 5e10, 1e11, 2e11, 5e11, 1e12];
   function pickMax(rev, bes) {
     var need = Math.max(rev * 1.25, 800000);
     var first = bes.length ? bes[0].x : null;
