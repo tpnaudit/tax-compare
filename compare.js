@@ -470,17 +470,58 @@
     rows.push(tr('หัก ค่าใช้จ่ายที่จ่ายออกไปจริง', [neg(ind.expense), neg(co.expense + co.keptExpense)]));
     rows.push(tr('หัก ค่าทำบัญชีและสอบบัญชีของบริษัท', ['–', neg(co.companyCost)]));
     rows.push(tr('หัก ภาษีของบริษัท', ['–', neg(sp.corp)]));
+    if (sp.corp > 0.5) rows.push(how('วิธีคิด (นิติบุคคล): ' + corpHow(co)));
     rows.push(tr('หัก ภาษีตอนเอาเงินออกจากบริษัท', ['–', neg(sp.extract)]));
+    if (sp.extract > 0.5) rows.push(how('วิธีคิด (นิติบุคคล): ' + ownerHow(co)));
     rows.push(tr('หัก ภาษีบุคคลธรรมดา' + (P.keptIncome > 0 ? ' (ทางนิติบุคคล: ของรายได้ในชื่อคุณ)' : ''), [neg(ind.totalTax), neg(sp.kept)]));
+    if (ind.totalTax > 0.5 || ind.tax.assess > 0.5) rows.push(how('วิธีคิด (บุคคลธรรมดา): ' + pitHow(ind.tax, ind.allowances) + (ind.whtForgone > 0.5 ? ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(ind.whtForgone) : '')));
     rows.push(tr('เหลือเป็นเงินของคุณ', [b(ind.wealth), b(co.wealth)], 'total'));
     if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
     if (co.dividend > 0.5) rows.push(tr('ในนั้นเป็นเงินปันผล', ['–', b(co.dividend)]));
     if (co.retained > 0.5) rows.push(tr('ยังเก็บไว้ในบริษัท' + (co.deferredTax > 0.5 ? ' (หลังหักภาษีตอนเอาออก)' : ''), ['–', b(co.retained - co.deferredTax)]));
-    // ค่าใช้จ่ายที่ใช้คิดภาษีไม่เท่ากับเงินที่จ่ายจริง: บุคคลธรรมดาเลือกหักเหมาได้ถ้ามากกว่า บริษัทหักได้เฉพาะจริง
-    var it = ind.tax, dedTax = it.ded1 + it.ded2 + it.dedOther;
-    rows.push(h('tr', { class: 'sec' }, h('th', { colspan: '3', scope: 'colgroup', text: 'ข้อมูลประกอบ: ค่าใช้จ่ายที่ใช้คิดภาษี (ไม่ใช่เงินที่จ่ายออก)' })));
-    rows.push(tr('ค่าใช้จ่ายที่หักได้ตอนคิดภาษี' + (dedTax > ind.expense + 0.5 ? ' (บุคคลธรรมดาใช้อัตราเหมา)' : ''), [b(dedTax), b(co.expense + co.companyCost + co.salary)]));
     U.fill($('c-summary'), tbl(['', 'บุคคลธรรมดา', 'นิติบุคคล'], rows));
+  }
+
+  // บรรทัดวิธีคิดใต้บรรทัดภาษี: ค่าใช้จ่ายที่ใช้คิดภาษีไม่เท่ากับเงินที่จ่ายจริง (บุคคลธรรมดาเลือกหักเหมาได้ถ้ามากกว่า)
+  function how(text) {
+    return h('tr', { class: 'how' }, h('td', { colspan: '3', text: text }));
+  }
+  /** เงินได้ − ค่าใช้จ่ายที่หักได้ − ลดหย่อน = เงินได้สุทธิ → ภาษี ของผลจาก personalTax */
+  function pitHow(t, A) {
+    var parts = [], one = t.rows.length + (t.inc1 > 0 ? 1 : 0) + (t.inc2 > 0 ? 1 : 0) + (t.inc6 > 0 ? 1 : 0) === 1;
+    if (t.ded1 + t.ded2 > 0.5) parts.push('หักค่าใช้จ่าย' + (t.inc2 > 0 ? (t.inc1 > 0 ? ' 40(1) และ 40(2)' : ' 40(2)') : 'เงินเดือน') + ' ' + b(t.ded1 + t.ded2) + ' (50% ไม่เกิน 100,000)');
+    t.rows.forEach(function (row) {
+      if (!(row.ded > 0.5)) return;
+      var K = T.KINDS[row.line.kind];
+      var lab = row.method === 'flat' ? 'หักเหมา ' + U.pct(K.flat) : (K.flat > 0 ? 'หักตามจริง (มากกว่าเหมา ' + U.pct(K.flat) + ')' : 'หักตามจริง');
+      parts.push((one ? '' : kindName(row.line.kind) + ' ') + lab + ' ' + b(row.ded));
+    });
+    if (t.ded6 > 0.5) parts.push('ค่าวิชาชีพ หักเหมา ' + b(t.ded6));
+    var s = 'เงินได้ ' + b(t.assess);
+    if (t.divIncluded > 0.5) s += ' (รวมปันผลและเครดิตภาษี ' + b(t.divIncluded) + ')';
+    parts.forEach(function (p) { s += ' − ' + p; });
+    if (A > 0.5) s += ' − ลดหย่อน ' + b(A);
+    s += ' = เงินได้สุทธิ ' + b(t.net);
+    if (t.usedMinTax) s += ' ภาษีตามขั้น ' + b(t.taxProgressive) + ' น้อยกว่า 0.5% ของเงินได้ที่ไม่ใช่เงินเดือน จึงเสีย ' + b(t.taxMin);
+    else s += ' → ภาษีตามขั้น ' + b(t.taxProgressive);
+    return s;
+  }
+  function corpHow(co) {
+    var s = 'รายได้ ' + b(co.revenue) + ' − ค่าใช้จ่ายจริง ' + b(co.expense);
+    if (co.companyCost > 0.5) s += ' − ค่าทำบัญชีและสอบบัญชี ' + b(co.companyCost);
+    if (co.salary > 0.5) s += ' − ' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่จ่ายคุณ ' + b(co.salary);
+    s += ' = กำไร ' + b(co.taxable) + ' → ภาษีนิติบุคคล' + (co.sme ? 'อัตรา SME' : ' 20%') + ' ' + b(co.cit);
+    if (co.whtForgoneCorp > 0.5) s += ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(co.whtForgoneCorp);
+    return s;
+  }
+  function ownerHow(co) {
+    var o = co.owner, s = 'ภาษีบุคคลธรรมดาของคุณ: ' + pitHow(o.tax, co.allowances);
+    if (o.credit > 0.5) s += ' − เครดิตภาษีเงินปันผล ' + b(o.credit);
+    if (o.dividendTax > 0.5) s += ' + ภาษีปันผล ' + b(co.dividend) + ' × 10% = ' + b(o.dividendTax) + ' (เลือกไม่นำมารวมคำนวณ)';
+    if (o.whtForgone > 0.5) s += ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(o.whtForgone);
+    if (co.deferredTax > 0.5) s += ' + ภาษีปันผลของกำไรที่เก็บไว้ ' + b(co.deferredTax);
+    if (co.keptIncome > 0.5) s += ' (ส่วนที่เป็นภาษีของรายได้ในชื่อคุณแยกไปบรรทัดภาษีบุคคลธรรมดา)';
+    return s;
   }
 
   function notes(r) {

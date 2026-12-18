@@ -174,7 +174,7 @@
   }
   function table(S, rows) {
     rows.forEach(function (row) {
-      var col = 1, isSec = /\bsec\b/.test(row.cls), isTot = /\btotal\b/.test(row.cls), isSum = /\bsum\b/.test(row.cls);
+      var col = 1, isSec = /\bsec\b/.test(row.cls), isTot = /\btotal\b/.test(row.cls), isSum = /\bsum\b/.test(row.cls), isHow = /\bhow\b/.test(row.cls);
       row.cells.forEach(function (c, i) {
         var cell = S.ws.getCell(S.r, col);
         var bold = row.head || isSec || isTot || isSum || (c.head && i > 0 && !row.head && false);
@@ -186,6 +186,13 @@
           : { bottom: { style: 'hair', color: { argb: C.line } } };
         var span = Math.min(c.span || 1, S.n - col + 1);
         if (span > 1) S.ws.mergeCells(S.r, col, S.r, col + span - 1);
+        if (isHow) {
+          // บรรทัดวิธีคิดใต้บรรทัดภาษี: ตัวเล็ก สีจาง ตัดบรรทัดตามความกว้างที่รวมช่อง
+          cell.font = font({ size: 9, color: { argb: C.muted } });
+          cell.alignment = { wrapText: true, vertical: 'top', indent: 1 };
+          var w = 0; for (var k = col; k < col + span; k++) w += S.ws.getColumn(k).width || 10;
+          S.ws.getRow(S.r).height = Math.max(15, Math.ceil(String(c.t).length / (w * 1.15)) * 13);
+        }
         col += span;
       });
       S.r += 1;
