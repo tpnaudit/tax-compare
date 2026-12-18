@@ -532,7 +532,12 @@
     divMethod: 'final',      // วิธีเสียภาษีของเงินปันผลที่รับอยู่แล้ว
     divWht: 0.10,
     rentCap: 240000, intCap: 100000,
-    salaryStep: 120000, payout: 1
+    salaryStep: 120000, payout: 1,
+    // โบนัสค้างจ่าย: บริษัทตั้งค้างจ่ายปีนี้ (หักรายจ่ายปีนี้) จ่ายจริงปีหน้า เจ้าของเสียภาษีปีที่ได้รับ
+    bonusAccrue: 0,          // ตั้งค้างจ่ายปีนี้ จ่ายปีหน้า
+    bonusPrior: 0,           // โบนัสค้างจ่ายของปีก่อนที่ได้รับปีนี้ (บริษัทหักรายจ่ายไปแล้วปีก่อน) เป็นเงินได้ 40(1) ปีนี้
+    // ให้กรรมการกู้กำไรที่ไม่ได้จ่ายปันผล (แท็บ 2): ดอกเบี้ยคิดเฉพาะทางภาษี ไม่บันทึกบัญชี ไม่จ่ายจริง
+    dirLoan: false, loanRate: 0.015
   };
 
   function normalizeExtract(q) {
@@ -540,10 +545,12 @@
     for (k in EXTRACT_DEFAULTS) o[k] = EXTRACT_DEFAULTS[k];
     if (q) for (k in q) if (q[k] !== undefined) o[k] = q[k];
     ['profitBefore', 'whtCorp', 'lossCarry', 'salary', 'rent', 'interest', 'dividend', 'otherSalary', 'otherIncome',
-      'otherIncomeExp', 'allowances', 'otherWht', 'extract', 'rentCap', 'intCap', 'salaryStep'].forEach(function (key) {
+      'otherIncomeExp', 'allowances', 'otherWht', 'extract', 'rentCap', 'intCap', 'salaryStep', 'bonusAccrue', 'bonusPrior'].forEach(function (key) {
       o[key] = Math.max(0, num(o[key]));
     });
     o.payout = clamp(num(o.payout, 1), 0, 1);
+    o.dirLoan = o.dirLoan === true;
+    o.loanRate = clamp(num(o.loanRate, 0.015), 0, 1);
     return o;
   }
 
@@ -556,7 +563,8 @@
     var sal = q.salary + (add.salary || 0);
     var rent = q.rent + (add.rent || 0);
     var intr = q.interest + (add.interest || 0);
-    var pbt = q.profitBefore - sal - rent - intr;
+    var acc = q.bonusAccrue + (add.bonus || 0);
+    var pbt = q.profitBefore - sal - rent - intr - acc;
     var taxable = Math.max(0, pbt - q.lossCarry);
     var citAmt = extractCit(q, taxable);
     var forgoneCorp = q.refundCorp ? 0 : Math.max(0, q.whtCorp - citAmt);
@@ -564,7 +572,7 @@
     var after = pbt - corpCost;
     var retained = after - div;
 
-    var inc12 = q.otherSalary + sal;
+    var inc12 = q.otherSalary + sal + q.bonusPrior;
     var ded12 = salaryDed(inc12);
     var rentDed = rent * q.rentDedRate;
     var otherDed = Math.min(q.otherIncomeExp, q.otherIncome);
@@ -580,13 +588,22 @@
     var sbtStamp = intr * q.intSbt + rent * q.rentStamp;
     var creditable = q.otherWht + rent * q.rentWht + intr * incInt * q.intWht + div * incDiv * q.divWht;
     var forgoneP = q.refundPersonal ? 0 : Math.max(0, creditable + credit - pit);
-    var personalCost = pit - credit + finalWht + sbtStamp + forgoneP;
-    var cash = inc12 + rent + q.otherIncome + intr + div - personalCost;
+    var personalNow = pit - credit + finalWht + sbtStamp + forgoneP;
+    var cash = inc12 + rent + q.otherIncome + intr + div - personalNow;
+    // ภาษีของโบนัสค้างจ่ายที่เลื่อนไปปีหน้า ประมาณจากเงินได้ปีนี้ (ภาษีส่วนเพิ่มเมื่อบวกโบนัสเข้าไป)
+    var deferred = 0;
+    if (acc > 0) {
+      var net2 = Math.max(0, assessable + acc - (salaryDed(inc12 + acc) + rentDed + otherDed) - q.allowances);
+      deferred = Math.max(0, Math.max(round2(pitProgressive(net2)), alt) - pit);
+    }
+    var personalCost = personalNow + deferred;
     return {
       salary: sal, rent: rent, interest: intr, profit: pbt, taxable: taxable, cit: citAmt,
       whtForgoneCorp: forgoneCorp, corpCost: corpCost, afterTax: after, dividend: div, retained: retained,
       net: net, pit: pit, credit: credit, finalWht: finalWht, sbtStamp: sbtStamp, whtForgone: forgoneP,
-      personalCost: personalCost, totalTax: corpCost + personalCost, cash: cash, total: cash + retained
+      bonusAccrue: acc, bonusPrior: q.bonusPrior, deferredPit: deferred, due: acc - deferred,
+      personalNow: personalNow, personalCost: personalCost, taxNow: corpCost + personalNow,
+      totalTax: corpCost + personalCost, cash: cash, total: cash + retained + acc - deferred
     };
   }
 
@@ -601,6 +618,7 @@
     var bySalary = extractScenario(q, { salary: X }, q.dividend, incDivCur, incInt);
     var byRent = extractScenario(q, { rent: X }, q.dividend, incDivCur, incInt);
     var byInterest = extractScenario(q, { interest: X }, q.dividend, incDivCur, incInt);
+    var byBonus = extractScenario(q, { bonus: X }, q.dividend, incDivCur, incInt);
     // เงินปันผล: เงินก้อนเดียวกันต้องเสียภาษีนิติก่อน ส่วนที่เหลือจึงจ่ายปันผล
     var divAmount = q.dividend + Math.max(0, X - (current.corpCost - bySalary.corpCost));
     var byDivFinal = extractScenario(q, {}, divAmount, 0, incInt);
@@ -608,13 +626,16 @@
 
     var methods = [
       { id: 'salary', r: bySalary, feasible: true },
+      { id: 'bonusAcc', r: byBonus, feasible: true },
       { id: 'rent', r: byRent, feasible: byRent.rent <= q.rentCap },
       { id: 'interest', r: byInterest, feasible: byInterest.interest <= q.intCap },
       { id: 'divFinal', r: byDivFinal, feasible: true },
       { id: 'divCredit', r: byDivCredit, feasible: true }
     ];
     methods.forEach(function (m) {
-      m.gain = m.r.cash - current.cash;
+      // นับเงินที่จะได้ปีหน้าด้วย (โบนัสค้างจ่ายหลังหักภาษีที่เลื่อนไป) ไม่เช่นนั้นโบนัสค้างจ่ายจะดูไม่ได้อะไรเลย
+      m.gain = (m.r.cash + m.r.due) - (current.cash + current.due);
+      m.gainNow = m.r.cash - current.cash;
       m.taxOnChunk = X - m.gain;
       m.rate = X > 0 ? m.taxOnChunk / X : 0;
     });
@@ -635,37 +656,56 @@
 
   /** หนึ่งแถวของแผน: เงินเดือนรวมต่อปี = A กำไรหลังภาษีจ่ายปันผลตามสัดส่วน payout (ค่าเช่าและดอกเบี้ยคงตามที่กรอก) */
   function sweepRow(q, A, incDiv, incInt) {
-    var pbt = q.profitBefore - A - q.rent - q.interest;
+    var B = q.bonusAccrue;
+    var pbt = q.profitBefore - A - q.rent - q.interest - B;
     var taxable = Math.max(0, pbt - q.lossCarry);
     var citAmt = extractCit(q, taxable);
     var forgoneCorp = q.refundCorp ? 0 : Math.max(0, q.whtCorp - citAmt);
     var after = pbt - citAmt - forgoneCorp;
     var div = Math.max(0, after) * q.payout;
     var credit = (taxable - citAmt) <= 0 ? 0 : round2(incDiv * citAmt * Math.min(1, div / (taxable - citAmt)));
-    var inc12 = q.otherSalary + A;
-    var net = Math.max(0, inc12 - salaryDed(inc12) + q.rent * (1 - q.rentDedRate) + q.otherIncome -
-      Math.min(q.otherIncomeExp, q.otherIncome) + q.interest * incInt + div * incDiv + credit - q.allowances);
-    var pit = Math.max(round2(pitProgressive(net)),
-      round2(minTax(q.rent + q.otherIncome + q.interest * incInt + div * incDiv + credit)));
+    var inc12 = q.otherSalary + A + q.bonusPrior;
+    var restNet = q.rent * (1 - q.rentDedRate) + q.otherIncome - Math.min(q.otherIncomeExp, q.otherIncome) +
+      q.interest * incInt + div * incDiv + credit - q.allowances;
+    var net = Math.max(0, inc12 - salaryDed(inc12) + restNet);
+    var alt = round2(minTax(q.rent + q.otherIncome + q.interest * incInt + div * incDiv + credit));
+    var pit = Math.max(round2(pitProgressive(net)), alt);
+    // ภาษีของโบนัสค้างจ่ายที่เลื่อนไปปีหน้า ประมาณจากเงินได้ปีนี้
+    var deferred = 0;
+    if (B > 0) {
+      var net2 = Math.max(0, inc12 + B - salaryDed(inc12 + B) + restNet);
+      deferred = Math.max(0, Math.max(round2(pitProgressive(net2)), alt) - pit);
+    }
     var divFinal = div * (1 - incDiv) * q.divWht;
     var intFinal = q.interest * (1 - incInt) * q.intWht;
     var sbtStamp = q.interest * q.intSbt + q.rent * q.rentStamp;
     var forgoneP = q.refundPersonal ? 0 : Math.max(0, q.otherWht + q.rent * q.rentWht + q.interest * incInt * q.intWht +
       div * incDiv * q.divWht + credit - pit);
     var personal = pit - credit + divFinal + intFinal + sbtStamp + forgoneP;
-    var corp = citAmt + forgoneCorp;
+    // เงินกู้ยืมกรรมการจากกำไรที่ไม่ได้จ่ายปันผล: บริษัทเสีย SBT 3.3% ของดอกเบี้ย และภาษีนิติบุคคลของดอกเบี้ยสุทธิ
+    var loan = 0, lInt = 0, lSbt = 0, lCit = 0;
+    if (q.dirLoan && after - div > 0.5) {
+      loan = after - div; lInt = loan * q.loanRate; lSbt = lInt * RULES.sbtRate;
+      var citL = extractCit(q, Math.max(0, pbt + lInt - lSbt - q.lossCarry));
+      var forgL = q.refundCorp ? 0 : Math.max(0, q.whtCorp - citL);
+      lCit = (citL + forgL) - (citAmt + forgoneCorp);
+    }
+    var corp = citAmt + forgoneCorp + lSbt + lCit;
     var row = {
       salary: A, monthly: A / 12, rent: q.rent, interest: q.interest,
       profit: pbt, taxable: taxable, cit: citAmt, whtForgoneCorp: forgoneCorp,
       afterTax: after, dividend: div, credit: credit, net: net, pit: pit, topRate: pitTopRate(net),
       divMethodUsed: incDiv ? 'include' : 'final',
       dividendTax: divFinal, interestTax: intFinal, sbtStamp: sbtStamp, whtForgone: forgoneP,
-      ownerTax: personal - divFinal,          // ภาษีฝั่งเจ้าของที่ไม่ใช่ภาษีเงินปันผล 10%
-      personalCost: personal, corpCost: corp, totalTax: personal + corp,
-      cash: q.otherSalary + A + q.rent + q.otherIncome + q.interest + div - personal,
-      retained: after - div
+      ownerTax: personal + deferred - divFinal, // ภาษีฝั่งเจ้าของที่ไม่ใช่ภาษีเงินปันผล 10% (รวมภาษีโบนัสที่เลื่อนไปปีหน้า)
+      bonusAccrue: B, bonusPrior: q.bonusPrior, deferredPit: deferred, due: B - deferred,
+      personalNow: personal, taxNow: personal + corp,
+      personalCost: personal + deferred, corpCost: corp, totalTax: personal + deferred + corp,
+      loan: loan, loanRate: q.loanRate, loanInterest: lInt, loanSbt: lSbt, loanCit: lCit,
+      cash: q.otherSalary + A + q.bonusPrior + q.rent + q.otherIncome + q.interest + div - personal + loan,
+      retained: after - div - lSbt - lCit
     };
-    row.total = row.cash + row.retained;
+    row.total = row.cash - loan + row.retained + row.due;
     return row;
   }
 
@@ -687,14 +727,14 @@
   /** เงินเดือนสูงสุดที่ยังไม่ทำให้บริษัทขาดทุน */
   function salaryRoom(q0) {
     var q = normalizeExtract(q0);
-    return Math.max(0, q.profitBefore - q.rent - q.interest);
+    return Math.max(0, q.profitBefore - q.rent - q.interest - q.bonusAccrue);
   }
 
   /** ต้นทุนภาษีของเจ้าของจากเงินได้อื่นอย่างเดียว (ไม่มีเงินจากบริษัท) ใช้แยกภาษีที่เกิดจากกำไรของบริษัท */
   function planBase(q0) {
     var q = normalizeExtract(q0), b = {}, k;
     for (k in q) b[k] = q[k];
-    b.rent = 0; b.interest = 0; b.payout = 0; b.profitBefore = 0; b.whtCorp = 0; b.lossCarry = 0;
+    b.rent = 0; b.interest = 0; b.payout = 0; b.profitBefore = 0; b.whtCorp = 0; b.lossCarry = 0; b.bonusAccrue = 0; b.bonusPrior = 0;
     return sweepRow(b, 0, 0, 0).personalCost;
   }
 
@@ -702,7 +742,7 @@
   function bestPlan(q0, step) {
     var q = normalizeExtract(q0);
     step = step > 0 ? step : 12000;
-    var room = Math.max(0, q.profitBefore - q.rent - q.interest);
+    var room = Math.max(0, q.profitBefore - q.rent - q.interest - q.bonusAccrue);
     var best = null, A, r;
     for (A = 0; A <= room + 1e-6; A += step) {
       r = planRow(q, A);
@@ -716,7 +756,7 @@
   /** จุดของเส้นกราฟแผน: n ช่วงจากเงินเดือน 0 ถึงเงินเดือนสูงสุด และจุดที่ต้องมีพอดี (extra) */
   function planCurve(q0, n, extra) {
     var q = normalizeExtract(q0);
-    var room = Math.max(0, q.profitBefore - q.rent - q.interest);
+    var room = Math.max(0, q.profitBefore - q.rent - q.interest - q.bonusAccrue);
     n = n || 120;
     var xs = [], i;
     for (i = 0; i <= n; i++) xs.push(room * i / n);
