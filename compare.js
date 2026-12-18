@@ -466,7 +466,7 @@
     var ind = r.individual, co = r.company, sp = co.split, P = r.params, rows = [];
     rows.push(tr(P.keptIncome > 0 ? 'รายได้ที่ย้ายเข้าบริษัทได้' : 'รายได้', [b(P.revenue), b(co.revenue)]));
     if (P.keptIncome > 0) rows.push(tr('รายได้ที่คงไว้ในชื่อคุณ', [b(P.keptIncome), b(P.keptIncome)]));
-    rows.push(tr('หัก ค่าใช้จ่ายจริง', [neg(ind.expense), neg(co.expense + co.keptExpense)]));
+    rows.push(tr('หัก ค่าใช้จ่ายที่จ่ายออกไปจริง', [neg(ind.expense), neg(co.expense + co.keptExpense)]));
     rows.push(tr('หัก ค่าทำบัญชีและสอบบัญชีของบริษัท', ['–', neg(co.companyCost)]));
     rows.push(tr('หัก ภาษีของบริษัท', ['–', neg(sp.corp)]));
     rows.push(tr('หัก ภาษีตอนเอาเงินออกจากบริษัท', ['–', neg(sp.extract)]));
@@ -475,6 +475,10 @@
     if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
     if (co.dividend > 0.5) rows.push(tr('ในนั้นเป็นเงินปันผล', ['–', b(co.dividend)]));
     if (co.retained > 0.5) rows.push(tr('ยังเก็บไว้ในบริษัท' + (co.deferredTax > 0.5 ? ' (หลังหักภาษีตอนเอาออก)' : ''), ['–', b(co.retained - co.deferredTax)]));
+    // ค่าใช้จ่ายที่ใช้คิดภาษีไม่เท่ากับเงินที่จ่ายจริง: บุคคลธรรมดาเลือกหักเหมาได้ถ้ามากกว่า บริษัทหักได้เฉพาะจริง
+    var it = ind.tax, dedTax = it.ded1 + it.ded2 + it.dedOther;
+    rows.push(h('tr', { class: 'sec' }, h('th', { colspan: '3', scope: 'colgroup', text: 'ข้อมูลประกอบ: ค่าใช้จ่ายที่ใช้คิดภาษี (ไม่ใช่เงินที่จ่ายออก)' })));
+    rows.push(tr('ค่าใช้จ่ายที่หักได้ตอนคิดภาษี' + (dedTax > ind.expense + 0.5 ? ' (บุคคลธรรมดาใช้อัตราเหมา)' : ''), [b(dedTax), b(co.expense + co.companyCost + co.salary)]));
     U.fill($('c-summary'), tbl(['', 'บุคคลธรรมดา', 'นิติบุคคล'], rows));
   }
 
