@@ -483,6 +483,16 @@
       }
       if (Math.abs(d) > 0.5 || prevD === null) { prevX = x; prevD = d; }
     }
+    // ตัดคู่จุดคุ้มที่ช่วงระหว่างกันสองทางต่างกันไม่ถึง 3,000 บาท (เส้นแทบทับกัน สลับไปมาไม่มีความหมาย)
+    var changed = true;
+    while (changed && out.length > 1) {
+      changed = false;
+      for (var j = 0; j + 1 < out.length; j++) {
+        var big = 0;
+        for (var m = 1; m < 12; m++) big = Math.max(big, Math.abs(diff(out[j].x + (out[j + 1].x - out[j].x) * m / 12)));
+        if (big < 3000) { out.splice(j, 2); changed = true; break; }
+      }
+    }
     return out;
   }
 

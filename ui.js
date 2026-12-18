@@ -486,12 +486,23 @@
     // ข้อมูล
     var g = clear(this.gData);
     if (d.wash) this.drawWash(g, d.wash);
-    (d.refs || []).forEach(function (r) {
+    // ป้ายเส้นอ้างอิง: ถ้าชนป้ายก่อนหน้า ขึ้นแถวบน ถ้ายังชนก็ไม่แสดงป้าย (เส้นยังอยู่)
+    var placed = [];
+    (d.refs || []).slice().sort(function (a, b) { return a.x - b.x; }).forEach(function (r) {
       var x = X(r.x);
       if (x < x0 - 0.5 || x > x1 + 0.5) return;
       g.appendChild(s('line', { class: 'ref', x1: x, x2: x, y1: y0, y2: y1 }));
       var anchor = x > x1 - 90 ? 'end' : (x < x0 + 90 ? 'start' : 'middle');
-      g.appendChild(s('text', { class: 'reflab', x: x, y: y0 - 9, 'text-anchor': anchor, text: r.label }));
+      var t = s('text', { class: 'reflab', x: x, y: y0 - 9, 'text-anchor': anchor, text: r.label });
+      g.appendChild(t);
+      var w = t.getComputedTextLength ? t.getComputedTextLength() : r.label.length * 7;
+      var a = anchor === 'end' ? x - w : (anchor === 'start' ? x : x - w / 2), b2 = a + w;
+      var rows = [y0 - 9, y0 - 25], ok = false;
+      for (var k = 0; k < rows.length && !ok; k++) {
+        var hit = placed.some(function (q) { return q.y === rows[k] && a < q.b + 8 && b2 > q.a - 8; });
+        if (!hit) { t.setAttribute('y', rows[k]); placed.push({ a: a, b: b2, y: rows[k] }); ok = true; }
+      }
+      if (!ok) g.removeChild(t);
     });
     d.series.forEach(function (se) {
       if (!se.pts.length) return;

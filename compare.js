@@ -365,7 +365,8 @@
     U.fill($('c-readout'), [
       ro(COL.ind, 'บุคคลธรรมดา', b(ind.routeCost), ind.whtForgone > 0.5 ? 'ภาษีเงินได้ + ภาษีถูกหักที่ไม่ขอคืน ' + b(ind.whtForgone) : 'ภาษีเงินได้บุคคลธรรมดา'),
       ro(COL.co, 'นิติบุคคล', b(co.routeCost), coNote),
-      bes.length ? ro(null, 'จุดคุ้ม', b(U.roundTo(bes[0].x, 1000)), revWord(r) + 'ที่สองทางเสียเท่ากัน', 'ref') : null
+      bes.length === 1 ? ro(null, 'จุดคุ้ม', b(U.roundTo(bes[0].x, 1000)), revWord(r) + 'ที่สองทางเสียเท่ากัน', 'ref')
+        : bes.length > 1 ? ro(null, 'จุดคุ้มสุดท้าย', b(U.roundTo(bes[bes.length - 1].x, 1000)), 'สองทางสลับกัน ' + bes.length + ' จุด สูงกว่านี้' + (bes[bes.length - 1].to === 'company' ? 'จดบริษัท' : 'บุคคลธรรมดา') + 'คุ้มกว่าตลอด', 'ref') : null
     ]);
     U.keepUnits($('c-readout'));
   }
