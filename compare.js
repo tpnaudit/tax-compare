@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var T = window.TaxCore, U = window.UI, h = U.h, b = U.baht, $ = U.$;
-  var COL = { ind: '#d9641e', co: '#1291a4', div: '#7d5fc4', wht: '#b5306a', cost: '#8795a0' };
+  var COL = { ind: '#d9641e', co: '#1291a4', div: '#7d5fc4', wht: '#b5306a', cost: '#8795a0', loan: '#a8780f' };
 
   var KIND_INFO = {
     freelance: { name: 'รับจ้างอิสระ ฟรีแลนซ์ 40(2)', hint: 'หักค่าใช้จ่ายเหมา 50% รวมกับเงินเดือนแล้วไม่เกิน 100,000 บาท หักตามจริงไม่ได้ แต่ถ้าย้ายเข้าบริษัท บริษัทหักค่าใช้จ่ายจริงได้' },
@@ -33,7 +33,8 @@
   var DEF = {
     lines: PRESETS[0].lines, allowances: 60000,
     companyCost: 40000, payout: 1, salaryMode: 'auto', salary: 600000, ownerPayType: '401',
-    dividendMethod: 'auto', smeCapital: true, refundPersonal: true, refundCorp: false, countDeferred: false
+    dividendMethod: 'auto', smeCapital: true, refundPersonal: true, refundCorp: false, countDeferred: false,
+    dirLoan: false, loanRate: 0.015
   };
   var S = {}, uid = 0, shape = 0;
   function copyLines(ls) { return ls.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; uid += 1; o.uid = uid; return o; }); }
@@ -202,7 +203,21 @@
           ? 'คิดภาษีเงินปันผล 10% เฉพาะส่วนที่จ่ายออก ส่วนที่เก็บไว้ในบริษัทยังไม่เสียภาษี แต่ก็ยังไม่ถึงมือคุณ เงินสดถึงมือจึงน้อยลง'
           : 'จ่ายกำไรหลังภาษีออกทั้งหมด เสียภาษีเงินปันผล 10% ของทั้งก้อน ลดลงเพื่อเก็บเงินไว้ในบริษัทและเลื่อนภาษีออกไป';
       },
-      change: change
+      change: function () { pnl.sync(); change(); }
+    });
+    function canLoan() { return S.payout < 0.995; }
+    var loanF = U.checkField({
+      label: 'ดึงเงินที่ไม่ได้ปันผลออกเป็นเงินกู้ยืมกรรมการ',
+      get: function () { return S.dirLoan; }, set: function (v) { S.dirLoan = v; },
+      hint: 'บริษัทให้คุณกู้เงินส่วนที่เก็บไว้ทั้งก้อน คุณจ่ายดอกเบี้ยให้บริษัท ดอกเบี้ยเป็นรายได้ของบริษัท เสียภาษีธุรกิจเฉพาะ 3.3% ของดอกเบี้ย และภาษีนิติบุคคลตามอัตราของบริษัท เงินกู้ต้องคืนบริษัท',
+      show: canLoan, change: function () { pnl.sync(); change(); }
+    });
+    var rateF = U.moneyField({
+      label: 'ดอกเบี้ยที่บริษัทคิดกรรมการต่อปี', unit: '% ต่อปี', small: true, min: 0, max: 100,
+      get: function () { return S.loanRate * 100; }, set: function (v) { S.loanRate = v / 100; },
+      fmt: function (v) { return (Math.round(v * 100) / 100).toString(); },
+      hint: 'ค่าเริ่มต้น 1.5% สูงกว่าดอกเบี้ยเงินฝากประจำ ถ้าบริษัทมีเงินกู้ยืมที่เสียดอกเบี้ยอยู่ ต้องคิดกรรมการสูงกว่าต้นทุนกู้ยืมนั้น ไม่เช่นนั้นสรรพากรประเมินดอกเบี้ยตามราคาตลาดได้ (มาตรา 65 ทวิ (4))',
+      show: function () { return canLoan() && S.dirLoan; }, change: change
     });
     var costF = U.moneyField({
       label: 'ค่าทำบัญชีและสอบบัญชีของบริษัทต่อปี', small: true, max: Infinity,
@@ -235,7 +250,7 @@
       chips,
       { group: 'รายได้ต่อปี', items: [incomeList()] },
       allowF,
-      { group: 'ถ้าจดบริษัท', items: [salMode, salF, payType, payF, costF] },
+      { group: 'ถ้าจดบริษัท', items: [salMode, salF, payType, payF, loanF, rateF, costF] },
       { group: 'ภาษีที่ถูกหัก ณ ที่จ่าย', items: [refP, refC] },
       { details: 'ตั้งค่าเพิ่มเติม', items: [{ group: '', items: [divF, smeF] }] }
     ], [h('button', { type: 'button', class: 'btn ghost', text: 'กลับเป็นค่าเริ่มต้น', onclick: function () { reset(); pnl.sync(); change(); } })]);
@@ -332,7 +347,9 @@
         : ['ถ้าจด: บริษัทจ่าย' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'คุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
           ' บาทต่อเดือน ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
       // เก็บกำไรไว้ในบริษัท: ภาษีปันผลยังไม่เสีย แต่เงินสดถึงมือน้อยลง
-      if (co.retained > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
+      if (co.loan > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
+        ' บาท ในนั้นเป็นเงินกู้จากบริษัท ' + b(co.loan) + ' บาทที่ต้องคืน']);
+      else if (co.retained > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
         ' บาท อีก ' + b(co.retained) + ' บาทยังอยู่ในบริษัท (ยังไม่เสียภาษีเงินปันผล)']);
       act = h('div', { class: 'v-act' }, [h('span', {}, line),
         h('button', { type: 'button', class: 'btn ghost', text: 'วางแผนเงินเดือนและปันผลต่อ', onclick: toPlan })]);
@@ -360,7 +377,7 @@
   }
   function readout(r, bes) {
     var ind = r.individual, co = r.company, sp = co.split;
-    var coNote = 'บริษัท ' + b(sp.corp) + ' + เอาเงินออก ' + b(sp.extract) + (sp.kept > 0.5 ? ' + รายได้ในชื่อคุณ ' + b(sp.kept) : '') + ' + ค่าบริษัท ' + b(co.companyCost);
+    var coNote = 'บริษัท ' + b(sp.corp) + ' + เอาเงินออก ' + b(sp.extract) + (sp.kept > 0.5 ? ' + รายได้ในชื่อคุณ ' + b(sp.kept) : '') + (sp.loan > 0.5 ? ' + ดอกเบี้ยกรรมการ ' + b(sp.loan) : '') + ' + ค่าบริษัท ' + b(co.companyCost);
     U.fill($('c-readout'), [
       ro(COL.ind, 'บุคคลธรรมดา', b(ind.routeCost), ind.whtForgone > 0.5 ? 'ภาษีเงินได้ + ภาษีถูกหักที่ไม่ขอคืน ' + b(ind.whtForgone) : 'ภาษีเงินได้บุคคลธรรมดา'),
       ro(COL.co, 'นิติบุคคล', b(co.routeCost), coNote),
@@ -423,13 +440,14 @@
       { id: 'cit', name: 'ภาษีเงินได้นิติบุคคล', color: COL.co },
       { id: 'div', name: co.deferredTax > 0.5 ? 'ภาษีเงินปันผล 10% (รวมส่วนที่ยังเก็บไว้ในบริษัท)' : 'ภาษีเงินปันผล 10%', color: COL.div },
       { id: 'wht', name: 'ภาษีถูกหัก ณ ที่จ่ายที่ไม่ได้ขอคืน', color: COL.wht },
+      { id: 'loan', name: 'ภาษีจากดอกเบี้ยเงินกู้ยืมกรรมการ', color: COL.loan },
       { id: 'cost', name: 'ค่าทำบัญชีและสอบบัญชีของบริษัท', color: COL.cost }
     ];
     var byId = {};
     cats.forEach(function (c) { byId[c.id] = c; });
     function part(id, v) { return { name: byId[id].name, color: byId[id].color, value: v, id: id }; }
     var A = [part('pit', ind.parts.pit), part('wht', ind.parts.wht)];
-    var B = [part('cit', citCo), part('div', co.parts.dividend + co.parts.later), part('pit', pitCo), part('wht', co.parts.wht), part('cost', co.companyCost)];
+    var B = [part('cit', citCo), part('div', co.parts.dividend + co.parts.later), part('pit', pitCo), part('wht', co.parts.wht), part('loan', co.parts.loan || 0), part('cost', co.companyCost)];
     var max = Math.max(ind.routeCost, co.routeCost, 1);
     function row(name, parts, total, label) {
       return h('div', { class: 'sbar-row' }, [
@@ -471,14 +489,20 @@
     if (sp.corp > 0.5) rows.push(how('วิธีคิด (นิติบุคคล): ' + corpHow(co)));
     rows.push(tr('หัก ภาษีตอนเอาเงินออกจากบริษัท', ['–', neg(sp.extract)]));
     if (sp.extract > 0.5) rows.push(how('วิธีคิด (นิติบุคคล): ' + ownerHow(co)));
+    if (sp.loan > 0.005 || co.loan > 0.5) {
+      rows.push(tr('หัก ภาษีจากดอกเบี้ยเงินกู้ยืมกรรมการ', ['–', neg(sp.loan)]));
+      rows.push(how('วิธีคิด (นิติบุคคล): ' + loanHow(co)));
+    }
     rows.push(tr('หัก ภาษีบุคคลธรรมดา' + (P.keptIncome > 0 ? ' (ทางนิติบุคคล: ของรายได้ในชื่อคุณ)' : ''), [neg(ind.totalTax), neg(sp.kept)]));
     if (ind.totalTax > 0.5 || ind.tax.assess > 0.5) rows.push(how('วิธีคิด (บุคคลธรรมดา): ' + pitHow(ind.tax, ind.allowances) + (ind.whtForgone > 0.5 ? ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(ind.whtForgone) : '')));
     var keep = co.retained > 0.5;
     rows.push(tr(keep ? 'เหลือเป็นเงินของคุณ (รวมเงินที่ยังอยู่ในบริษัท)' : 'เหลือเป็นเงินของคุณ', [b(ind.wealth), b(co.wealth)], 'total'));
-    if (keep) rows.push(tr('ในนั้นเป็นเงินสดถึงมือคุณปีนี้', [b(ind.cash), b(co.cash)]));
+    var loaned = co.loan > 0.5;
+    if (keep) rows.push(tr(loaned ? 'ในนั้นเป็นเงินสดถึงมือคุณปีนี้ (รวมเงินกู้จากบริษัท)' : 'ในนั้นเป็นเงินสดถึงมือคุณปีนี้', [b(ind.cash), b(co.cash)]));
     if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
     if (co.dividend > 0.5) rows.push(tr('ในนั้นเป็นเงินปันผล', ['–', b(co.dividend)]));
-    if (keep) rows.push(tr('ในนั้นยังเก็บไว้ในบริษัท (ยังไม่ถึงมือ ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)', ['–', b(co.retained - co.deferredTax)]));
+    if (loaned) rows.push(tr('หัก หนี้เงินกู้ยืมที่ต้องคืนบริษัท', ['–', neg(co.loan)]));
+    if (keep) rows.push(tr(loaned ? 'ในนั้นยังอยู่ในบริษัท (รวมลูกหนี้กรรมการ ' + b(co.loan) + ' ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)' : 'ในนั้นยังเก็บไว้ในบริษัท (ยังไม่ถึงมือ ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)', ['–', b(co.retained - co.deferredTax)]));
     U.fill($('c-summary'), tbl(['', 'บุคคลธรรมดา', 'นิติบุคคล'], rows));
   }
 
@@ -512,6 +536,13 @@
     if (co.salary > 0.5) s += ' − ' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่จ่ายคุณ ' + b(co.salary);
     s += ' = กำไร ' + b(co.taxable) + ' → ภาษีนิติบุคคล' + (co.sme ? 'อัตรา SME' : ' 20%') + ' ' + b(co.cit);
     if (co.whtForgoneCorp > 0.5) s += ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(co.whtForgoneCorp);
+    return s;
+  }
+  function rateText(r) { return (Math.round(r * 10000) / 100) + '%'; }
+  function loanHow(co) {
+    var s = 'ให้กู้ ' + b(co.loan) + ' × ' + rateText(co.loanRate) + ' = ดอกเบี้ย ' + b(co.loanInterest) + ' (คุณจ่ายให้บริษัท เงินยังอยู่ในกระเป๋าเดียวกัน)';
+    s += ' · ภาษีธุรกิจเฉพาะ 3.3% ของดอกเบี้ย ' + b(co.loanSbt);
+    s += ' · ดอกเบี้ยหลังหักภาษีธุรกิจเฉพาะ ' + b(co.loanInterest - co.loanSbt) + ' เป็นรายได้บริษัท ภาษีนิติบุคคลเพิ่ม ' + b(co.loanCit) + (co.sme ? ' (อัตรา SME)' : ' (20%)');
     return s;
   }
   function ownerHow(co) {
@@ -554,6 +585,10 @@
     if (co.retained > 0.5) out.push(co.deferredTax > 0.5
       ? 'เก็บกำไรไว้ในบริษัท ' + b(co.retained) + ' บาท นับภาษีเงินปันผลที่จะเสียตอนเอาออกไว้แล้ว ' + b(co.deferredTax) + ' บาท'
       : 'เงินที่เก็บไว้ในบริษัท ' + b(co.retained) + ' บาท ยังไม่ได้นับภาษีเงินปันผล ถ้าจ่ายภายหลังจะเสียอีกประมาณ ' + b(co.retained * 0.1) + ' บาท');
+    if (co.loan > 0.5) {
+      out.push('ให้กรรมการกู้ ' + b(co.loan) + ' บาท ดอกเบี้ย ' + rateText(co.loanRate) + ' ต่อปี ต้นทุนจริงคือภาษีธุรกิจเฉพาะ ' + b(co.loanSbt) + ' บาท และภาษีนิติบุคคลที่เพิ่มขึ้น ' + b(co.loanCit) + ' บาท รวม ' + b(co.loanSbt + co.loanCit) + ' บาทต่อปีตราบที่ยังกู้อยู่ ถ้าจ่ายก้อนนี้เป็นเงินปันผลแทน เสียภาษี 10% ครั้งเดียวประมาณ ' + b(co.loan * 0.1) + ' บาท และไม่เป็นหนี้');
+      out.push('เงินกู้ยืมกรรมการควรมีสัญญา คิดดอกเบี้ยและรับชำระจริง ถ้าไม่คิดดอกเบี้ยหรือคิดต่ำกว่าราคาตลาด สรรพากรประเมินดอกเบี้ยได้ตามมาตรา 65 ทวิ (4) และยอดลูกหนี้กรรมการจะแสดงในงบการเงินที่ผู้สอบบัญชีตรวจ');
+    }
     if (ind.whtForgone > 0.5) out.push('ทางบุคคลธรรมดาถูกหักภาษีไว้เกินภาษีจริง ' + b(ind.whtForgone) + ' บาท ถ้าขอคืน ต้นทุนส่วนนี้จะหายไป');
     else if (ind.refundable > 0.5) out.push('ทางบุคคลธรรมดาถูกหักภาษีไว้เกินภาษีจริง ' + b(ind.refundable) + ' บาท ขอคืนได้ตอนยื่นแบบ');
     if (co.whtForgoneCorp > 0.5) out.push('บริษัทถูกหักภาษี ณ ที่จ่าย ' + b(co.whtCorp) + ' บาท มากกว่าภาษีที่ต้องเสีย ส่วนที่เกิน ' + b(co.whtForgoneCorp) + ' บาท เสียไปเปล่า ๆ เพราะไม่ขอคืน');

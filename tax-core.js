@@ -31,6 +31,7 @@
     minTaxFloor: 120000,
     minTaxExempt: 5000,
     dividendWht: 0.10,
+    sbtRate: 0.033,           // ภาษีธุรกิจเฉพาะ 3% + ภาษีท้องถิ่น 10% ของภาษี = 3.3% ของดอกเบี้ยรับ
     serviceWht: 0.03,
     personalAllowance: 60000,
     vatThreshold: 1800000
@@ -129,6 +130,8 @@
     smeCapital: true,
     refundPersonal: true,
     refundCorp: false,      // ค่าเริ่มต้นเดียวกับไฟล์ Excel: บริษัทไม่ขอคืน
+    dirLoan: false,         // ให้กรรมการกู้เงินส่วนที่ไม่ได้จ่ายปันผล
+    loanRate: 0.015,        // ดอกเบี้ยต่อปีที่บริษัทคิดกรรมการ
     countDeferred: false    // true = นับภาษีเงินปันผล 10% ของกำไรที่เก็บไว้ในบริษัทไว้ล่วงหน้า (หน้าจอไม่ใช้: คิด 10% เฉพาะส่วนที่จ่ายออก)
   };
 
@@ -172,6 +175,8 @@
     if (o.dividendMethod !== 'final' && o.dividendMethod !== 'credit') o.dividendMethod = 'auto';
     o.salaryMode = o.salaryMode === 'manual' ? 'manual' : 'auto';
     o.countDeferred = o.countDeferred === true;
+    o.dirLoan = o.dirLoan === true;
+    o.loanRate = clamp(num(o.loanRate, 0.015), 0, 1);
     // ค่าสรุปไว้แสดงผล
     o.revenue = sum(moved, 'amount');
     o.keptIncome = sum(lines.filter(function (l) { return !l.toCompany; }), 'amount');
@@ -299,7 +304,8 @@
       is406: p.ownerPayType === '406' && p.feeFlat > 0,
       flat: p.feeFlat,
       refundPersonal: !!p.refundPersonal, refundCorp: !!p.refundCorp,
-      payout: p.payout, method: p.dividendMethod, countDeferred: p.countDeferred
+      payout: p.payout, method: p.dividendMethod, countDeferred: p.countDeferred,
+      dirLoan: p.dirLoan && p.payout < 1, loanRate: p.loanRate
     };
   }
 
@@ -322,13 +328,22 @@
     } else {
       ownerCost = ownerSide(c, S, D, taxable, citAmt, method, false);
     }
-    var totalTax = citAmt + forgoneCorp + ownerCost + later;
+    // ให้กรรมการกู้เงินส่วนที่ไม่ได้จ่ายปันผล: ดอกเบี้ยจากกรรมการเป็นรายได้บริษัท (เงินย้ายกระเป๋า ไม่ใช่ต้นทุน)
+    // ต้นทุนจริงคือภาษีธุรกิจเฉพาะของดอกเบี้ย และภาษีนิติบุคคลที่เพิ่มขึ้นจากดอกเบี้ยสุทธิ (คิดตามอัตรา SME/20% ของบริษัทนี้)
+    var loan = 0, interest = 0, sbt = 0, loanCorp = 0;
+    if (c.dirLoan && after - D > 0.5) {
+      loan = after - D; interest = loan * c.loanRate; sbt = interest * RULES.sbtRate;
+      var citL = cit(Math.max(0, profit + interest - sbt), c.sme);
+      var forgL = c.refundCorp ? 0 : Math.max(0, c.whtCorp - citL);
+      loanCorp = (citL + forgL) - (citAmt + forgoneCorp);
+    }
+    var totalTax = citAmt + forgoneCorp + ownerCost + later + sbt + loanCorp;
     if (!detail) return totalTax;
 
     var o = ownerSide(c, S, D, taxable, citAmt, method, true);
     var keptNet = sum(c.kept, 'amount') - sum(c.kept, 'expense');   // รายได้ที่คงไว้ หลังค่าใช้จ่ายจริงของรายการนั้น
-    var cash = keptNet + S + D - o.cost;
-    var retained = after - D;
+    var cash = keptNet + S + D - o.cost + loan - interest;     // เงินสดถึงมือรวมเงินกู้ (หักดอกเบี้ยที่จ่ายคืนบริษัท)
+    var retained = after - D + interest - sbt - loanCorp;     // เงินของบริษัท (รวมลูกหนี้กรรมการ = loan)
     var corpTax = citAmt + forgoneCorp;
     var keptTax = Math.min(c.baseCost, o.cost);
     return {
@@ -340,10 +355,11 @@
       afterTax: after, dividend: D, payout: c.payout, retained: retained, deferredTax: later,
       owner: o, dividendMethod: method,
       // แยกภาษีเป็น 3 ก้อน: ภาษีของบริษัท / ภาษีตอนเอาเงินออกจากบริษัท / ภาษีของรายได้ที่คงไว้ในชื่อตัวเอง
-      split: { corp: corpTax, extract: o.cost - keptTax + later, kept: keptTax },
+      split: { corp: corpTax, extract: o.cost - keptTax + later, kept: keptTax, loan: sbt + loanCorp },
+      loan: loan, loanRate: c.loanRate, loanInterest: interest, loanSbt: sbt, loanCit: loanCorp,
       totalTax: totalTax, routeCost: totalTax + c.K,
-      cash: cash, wealth: cash + retained - later,
-      parts: { pit: o.pitNet, cit: citAmt, dividend: o.dividendTax, wht: forgoneCorp + o.whtForgone, later: later, companyCost: c.K }
+      cash: cash, wealth: cash - loan + retained - later,
+      parts: { pit: o.pitNet, cit: citAmt, dividend: o.dividendTax, wht: forgoneCorp + o.whtForgone, later: later, loan: sbt + loanCorp, companyCost: c.K }
     };
   }
 

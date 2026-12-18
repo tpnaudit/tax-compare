@@ -173,8 +173,9 @@
    *      slider: { max: ฟังก์ชันหรือตัวเลข, curve: 1 = เส้นตรง 2 = ละเอียดช่วงต้น, round: fn }, small: true, show: fn
    */
   function moneyField(cfg) {
+    var fmt = cfg.fmt || baht;   // รูปแบบตัวเลขในช่อง (ค่าเริ่มต้น: บาทจำนวนเต็ม)
     var id = nextId('m'), hid = id + '-h';
-    var input = h('input', { id: id, type: 'text', inputmode: 'numeric', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': cfg.hint ? hid : null });
+    var input = h('input', { id: id, type: 'text', inputmode: cfg.fmt ? 'decimal' : 'numeric', autocomplete: 'off', spellcheck: 'false', 'aria-describedby': cfg.hint ? hid : null });
     var box = h('div', { class: 'f-num' + (cfg.small ? ' sm' : '') }, [input, h('span', { class: 'f-unit', 'aria-hidden': 'true', text: cfg.unit || 'บาท' })]);
     var range = null, ends = null;
     var hint = cfg.hint ? hintEl(hid) : null;
@@ -209,7 +210,7 @@
         dragging = true;
         var v = fromPos(+range.value);
         cfg.set(v);
-        input.value = baht(cfg.get());
+        input.value = fmt(cfg.get());
         paint();
         cfg.change();
       });
@@ -232,13 +233,13 @@
       paint();
       cfg.change();
     });
-    input.addEventListener('blur', function () { input.value = baht(cfg.get()); });
+    input.addEventListener('blur', function () { input.value = fmt(cfg.get()); });
     input.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter') { input.value = baht(cfg.get()); input.select(); }
+      if (e.key === 'Enter') { input.value = fmt(cfg.get()); input.select(); }
     });
     function sync() {
       if (cfg.show) wrap.hidden = !cfg.show();
-      if (document.activeElement !== input) input.value = baht(cfg.get());
+      if (document.activeElement !== input) input.value = fmt(cfg.get());
       if (!dragging) regrow();
       paint();
       setHint(hint, cfg.hint);
