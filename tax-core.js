@@ -607,7 +607,45 @@
     };
   }
 
-  /** เทียบ 5 วิธีเอาเงินก้อนเดียวกันออกจากบริษัท */
+  /**
+   * แบบผสมที่ดีที่สุดภายในเพดาน: ดอกเบี้ยและค่าเช่าไม่เกินเพดานที่กรอก เงินเดือนเพิ่ม s ส่วนที่เหลือเสียภาษีนิติแล้วจ่ายปันผล
+   * ลองเงินเดือนทีละขั้น แล้วละเอียดขึ้นรอบจุดที่ดีที่สุด เลือกปันผลแบบจบ 10% หรือรวมคำนวณที่ถึงมือมากกว่า
+   */
+  function bestMix(q, X, incDivCur, incInt, current) {
+    var q0 = {}; for (var k in q) q0[k] = q[k];
+    q0.profitBefore = q.profitBefore - X;
+    var base0 = extractScenario(q0, {}, 0, incDivCur, incInt);
+    var rentRoom = Math.max(0, q.rentCap - q.rent), intRoom = Math.max(0, q.intCap - q.interest);
+    var best = null;
+    function tryMix(s, r, i) {
+      if (s < 0 || r < 0 || i < 0 || s + r + i > X + 1e-6) return;
+      var add = { salary: s, rent: r, interest: i };
+      var m = extractScenario(q, add, q.dividend, incDivCur, incInt);
+      var d = Math.max(0, m.afterTax - base0.afterTax);
+      [0, 1].forEach(function (incDiv) {
+        if (d < 0.5 && incDiv !== incDivCur) return;
+        var R = d < 0.5 ? m : extractScenario(q, add, q.dividend + d, incDiv, incInt);
+        var gain = (R.cash + R.due) - (current.cash + current.due);
+        if (!best || gain > best.gain + 1e-6) best = { gain: gain, r: R, parts: { salary: s, rent: r, interest: i, dividend: d, divMethod: d < 0.5 ? null : (incDiv ? 'include' : 'final') } };
+      });
+    }
+    function at(s) {
+      var left = X - s;
+      var i1 = Math.min(intRoom, left), r1 = Math.min(rentRoom, left - i1);
+      var r2 = Math.min(rentRoom, left), i2 = Math.min(intRoom, left - r2);
+      tryMix(s, r1, i1); tryMix(s, r2, i2);
+      tryMix(s, Math.min(rentRoom, left), 0); tryMix(s, 0, Math.min(intRoom, left)); tryMix(s, 0, 0);
+    }
+    if (!(X > 0)) return { r: current, parts: { salary: 0, rent: 0, interest: 0, dividend: 0, divMethod: null } };
+    var step = Math.max(1000, Math.ceil(X / 300 / 1000) * 1000);
+    for (var s = 0; s < X; s += step) at(s);
+    at(X);
+    var c = best.parts.salary, fine = Math.max(100, Math.round(step / 20));
+    for (var s2 = Math.max(0, c - step); s2 <= Math.min(X, c + step); s2 += fine) at(s2);
+    return best;
+  }
+
+  /** เทียบวิธีเอาเงินก้อนเดียวกันออกจากบริษัท รวมแบบผสมที่ดีที่สุด */
   function extractCompare(q0) {
     var q = normalizeExtract(q0);
     var X = q.extract;
@@ -624,7 +662,9 @@
     var byDivFinal = extractScenario(q, {}, divAmount, 0, incInt);
     var byDivCredit = extractScenario(q, {}, divAmount, 1, incInt);
 
+    var mix = bestMix(q, X, incDivCur, incInt, current);
     var methods = [
+      { id: 'mix', r: mix.r, feasible: true, parts: mix.parts },
       { id: 'salary', r: bySalary, feasible: true },
       { id: 'bonusAcc', r: byBonus, feasible: true },
       { id: 'rent', r: byRent, feasible: byRent.rent <= q.rentCap },

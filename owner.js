@@ -402,8 +402,9 @@
   }
 
   // ---------- แท็บ 3: เอาเงินก้อนออกทางไหน ----------
-  var NAME = { salary: 'เงินเดือน / โบนัส', bonusAcc: 'โบนัสค้างจ่าย (ได้ปีหน้า)', rent: 'ค่าเช่า', interest: 'ดอกเบี้ยเงินกู้กรรมการ', divFinal: 'เงินปันผล แบบจบที่ 10%', divCredit: 'เงินปันผล แบบรวมคำนวณ' };
+  var NAME = { mix: 'แบบผสมที่ดีที่สุด', salary: 'เงินเดือน / โบนัส', bonusAcc: 'โบนัสค้างจ่าย (ได้ปีหน้า)', rent: 'ค่าเช่า', interest: 'ดอกเบี้ยเงินกู้กรรมการ', divFinal: 'เงินปันผล แบบจบที่ 10%', divCredit: 'เงินปันผล แบบรวมคำนวณ' };
   var COND = {
+    mix: 'ใช้ค่าเช่าและดอกเบี้ยได้ไม่เกินเพดานที่กรอก ส่วนเงินเดือนตั้งเป็นโบนัสค้างจ่ายแทนได้ ภาษีรวมเท่ากันแต่ภาษีบุคคลธรรมดาเลื่อนไปปีหน้า',
     salary: 'ต้องสมควรกับหน้าที่งาน มีมติหรือสัญญาจ้าง และหักภาษีนำส่ง ภ.ง.ด.1',
     bonusAcc: 'บริษัทหักรายจ่ายปีนี้ เงินและภาษีบุคคลธรรมดาเลื่อนไปปีหน้า (ภาษีประมาณจากเงินได้ปีนี้) ต้องมีมติหรือหลักเกณฑ์ก่อนสิ้นรอบบัญชี จำนวนแน่นอน และจ่ายจริงภายหลัง',
     rent: 'ต้องมีสัญญาเช่า บริษัทใช้พื้นที่จริง และราคาไม่เกินราคาตลาด',
@@ -530,6 +531,7 @@
           h('span', {}, [m.id === 'bonusAcc' ? 'ถึงมือปีหน้า ' : 'ถึงมือ ', h('b', { text: b(m.gain) })]),
           h('span', { class: 'rank-tax', text: 'ภาษี ' + b(m.taxOnChunk) + ' (' + U.pct(m.rate, 1) + ')' })
         ])]),
+        m.parts ? mixParts(m) : null,
         h('p', { class: 'rank-note', text: (m.id === 'bonusAcc' && m.r.deferredPit - cur.deferredPit > 0.5
           ? 'ภาษีปีนี้ ' + b(m.taxOnChunk - (m.r.deferredPit - cur.deferredPit)) + ' บาท เลื่อนไปปีหน้า ' + b(m.r.deferredPit - cur.deferredPit) + ' บาท · ' : '') +
           (m.feasible ? '' : (OVER[m.id] || '')) + COND[m.id] })
@@ -537,6 +539,18 @@
     }));
     U.fill($('k-legend'), cats.filter(function (c) { return used[c.id]; }).map(function (c) {
       return h('li', {}, [h('span', { class: 'sw', style: { background: c.color } }), h('span', { text: c.name })]);
+    }));
+  }
+
+  /** ส่วนผสมของแบบผสม: เอาออกทางไหนเท่าไร */
+  function mixParts(m) {
+    var p = m.parts, items = [];
+    if (p.salary > 0.5) items.push(['เงินเดือนเพิ่ม', b(p.salary) + ' (' + b(p.salary / 12) + ' ต่อเดือน)']);
+    if (p.interest > 0.5) items.push(['ดอกเบี้ย', b(p.interest)]);
+    if (p.rent > 0.5) items.push(['ค่าเช่า', b(p.rent)]);
+    if (p.dividend > 0.5) items.push(['เงินปันผล' + (p.divMethod === 'include' ? ' แบบรวมคำนวณ' : ' แบบจบที่ 10%'), b(p.dividend) + ' (หลังภาษีนิติบุคคล)']);
+    return h('ul', { class: 'mix-parts' }, items.map(function (it) {
+      return h('li', {}, [h('span', { text: it[0] }), ' ', h('b', { text: it[1] })]);
     }));
   }
 
@@ -590,7 +604,7 @@
       tr('อัตราภาษีของเงินก้อนนี้', ['–'].concat(ms.map(function (m) { return U.pct(m.rate, 1); }))),
       tr('อันดับ', ['–'].concat(ms.map(function (m) { return String(m.rank) + (m.feasible ? '' : ' (เกินเพดาน)'); })))
     ];
-    U.fill($('k-table'), tbl(['', 'ตอนนี้', 'เงินเดือน', 'โบนัสค้างจ่าย', 'ค่าเช่า', 'ดอกเบี้ย', 'ปันผล จบ 10%', 'ปันผล รวมคำนวณ'], rows));
+    U.fill($('k-table'), tbl(['', 'ตอนนี้', 'แบบผสม', 'เงินเดือน', 'โบนัสค้างจ่าย', 'ค่าเช่า', 'ดอกเบี้ย', 'ปันผล จบ 10%', 'ปันผล รวมคำนวณ'], rows));
   }
 
   function decide(x) {
