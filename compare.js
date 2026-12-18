@@ -33,7 +33,7 @@
   var DEF = {
     lines: PRESETS[0].lines, allowances: 60000,
     companyCost: 40000, payout: 1, salaryMode: 'auto', salary: 600000, ownerPayType: '401',
-    dividendMethod: 'auto', smeCapital: true, refundPersonal: true, refundCorp: false, countDeferred: true
+    dividendMethod: 'auto', smeCapital: true, refundPersonal: true, refundCorp: false, countDeferred: false
   };
   var S = {}, uid = 0, shape = 0;
   function copyLines(ls) { return ls.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; uid += 1; o.uid = uid; return o; }); }
@@ -198,9 +198,9 @@
       get: function () { return S.payout; }, set: function (v) { S.payout = v; },
       valueText: function () { return U.pct(S.payout) + ' ของกำไรหลังภาษี'; },
       hint: function () {
-        return S.countDeferred
-          ? 'ส่วนที่ยังเก็บไว้ในบริษัท นับภาษีเงินปันผล 10% ไว้ล่วงหน้าแล้ว เพราะวันที่เอาออกต้องเสีย'
-          : 'ส่วนที่เก็บไว้ในบริษัทยังไม่นับภาษีตอนเอาออก';
+        return S.payout < 0.995
+          ? 'คิดภาษีเงินปันผล 10% เฉพาะส่วนที่จ่ายออก ส่วนที่เก็บไว้ในบริษัทยังไม่เสียภาษี แต่ก็ยังไม่ถึงมือคุณ เงินสดถึงมือจึงน้อยลง'
+          : 'จ่ายกำไรหลังภาษีออกทั้งหมด เสียภาษีเงินปันผล 10% ของทั้งก้อน ลดลงเพื่อเก็บเงินไว้ในบริษัทและเลื่อนภาษีออกไป';
       },
       change: change
     });
@@ -225,11 +225,6 @@
       get: function () { return S.dividendMethod; }, set: function (v) { S.dividendMethod = v; },
       hint: 'รวมคำนวณได้เครดิตภาษีเงินปันผล แต่ต้องรวมเงินปันผลทุกบริษัทที่ได้รับ', change: change
     });
-    var defF = U.checkField({
-      label: 'นับภาษีเงินปันผลของกำไรที่เก็บไว้ในบริษัท',
-      get: function () { return S.countDeferred; }, set: function (v) { S.countDeferred = v; },
-      hint: 'เงินในบริษัทยังไม่ใช่เงินของคุณจนกว่าจะเอาออก ถ้าไม่นับ ทางนิติบุคคลจะดูถูกกว่าความจริง', change: function () { pnl.sync(); change(); }
-    });
     var smeF = U.checkField({
       label: 'ทุนชำระแล้วไม่เกิน 5 ล้านบาท',
       get: function () { return S.smeCapital; }, set: function (v) { S.smeCapital = v; },
@@ -242,7 +237,7 @@
       allowF,
       { group: 'ถ้าจดบริษัท', items: [salMode, salF, payType, payF, costF] },
       { group: 'ภาษีที่ถูกหัก ณ ที่จ่าย', items: [refP, refC] },
-      { details: 'ตั้งค่าเพิ่มเติม', items: [{ group: '', items: [divF, defF, smeF] }] }
+      { details: 'ตั้งค่าเพิ่มเติม', items: [{ group: '', items: [divF, smeF] }] }
     ], [h('button', { type: 'button', class: 'btn ghost', text: 'กลับเป็นค่าเริ่มต้น', onclick: function () { reset(); pnl.sync(); change(); } })]);
   }
 
@@ -336,6 +331,9 @@
         ? ['ถ้าจด: ไม่ต้องจ่ายเงินเดือนให้ตัวเอง เอากำไรออกเป็นเงินปันผลเสียน้อยกว่า']
         : ['ถ้าจด: บริษัทจ่าย' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'คุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
           ' บาทต่อเดือน ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
+      // เก็บกำไรไว้ในบริษัท: ภาษีปันผลยังไม่เสีย แต่เงินสดถึงมือน้อยลง
+      if (co.retained > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
+        ' บาท อีก ' + b(co.retained) + ' บาทยังอยู่ในบริษัท (ยังไม่เสียภาษีเงินปันผล)']);
       act = h('div', { class: 'v-act' }, [h('span', {}, line),
         h('button', { type: 'button', class: 'btn ghost', text: 'วางแผนเงินเดือนและปันผลต่อ', onclick: toPlan })]);
     }
@@ -475,10 +473,12 @@
     if (sp.extract > 0.5) rows.push(how('วิธีคิด (นิติบุคคล): ' + ownerHow(co)));
     rows.push(tr('หัก ภาษีบุคคลธรรมดา' + (P.keptIncome > 0 ? ' (ทางนิติบุคคล: ของรายได้ในชื่อคุณ)' : ''), [neg(ind.totalTax), neg(sp.kept)]));
     if (ind.totalTax > 0.5 || ind.tax.assess > 0.5) rows.push(how('วิธีคิด (บุคคลธรรมดา): ' + pitHow(ind.tax, ind.allowances) + (ind.whtForgone > 0.5 ? ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(ind.whtForgone) : '')));
-    rows.push(tr('เหลือเป็นเงินของคุณ', [b(ind.wealth), b(co.wealth)], 'total'));
+    var keep = co.retained > 0.5;
+    rows.push(tr(keep ? 'เหลือเป็นเงินของคุณ (รวมเงินที่ยังอยู่ในบริษัท)' : 'เหลือเป็นเงินของคุณ', [b(ind.wealth), b(co.wealth)], 'total'));
+    if (keep) rows.push(tr('ในนั้นเป็นเงินสดถึงมือคุณปีนี้', [b(ind.cash), b(co.cash)]));
     if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
     if (co.dividend > 0.5) rows.push(tr('ในนั้นเป็นเงินปันผล', ['–', b(co.dividend)]));
-    if (co.retained > 0.5) rows.push(tr('ยังเก็บไว้ในบริษัท' + (co.deferredTax > 0.5 ? ' (หลังหักภาษีตอนเอาออก)' : ''), ['–', b(co.retained - co.deferredTax)]));
+    if (keep) rows.push(tr('ในนั้นยังเก็บไว้ในบริษัท (ยังไม่ถึงมือ ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)', ['–', b(co.retained - co.deferredTax)]));
     U.fill($('c-summary'), tbl(['', 'บุคคลธรรมดา', 'นิติบุคคล'], rows));
   }
 
@@ -669,7 +669,7 @@
   function getState() { return JSON.parse(JSON.stringify(S, function (k, v) { return k === 'uid' ? undefined : v; })); }
   function setState(o) {
     reset();
-    if (o) for (var k in DEF) if (k !== 'lines' && o[k] !== undefined) S[k] = o[k];
+    if (o) for (var k in DEF) if (k !== 'lines' && k !== 'countDeferred' && o[k] !== undefined) S[k] = o[k];
     if (o && o.lines && o.lines.length) { S.lines = copyLines(o.lines); shape += 1; }
     if (ready) { pnl.sync(); render(); }
   }

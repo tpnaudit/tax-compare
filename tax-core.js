@@ -129,7 +129,7 @@
     smeCapital: true,
     refundPersonal: true,
     refundCorp: false,      // ค่าเริ่มต้นเดียวกับไฟล์ Excel: บริษัทไม่ขอคืน
-    countDeferred: true     // นับภาษีเงินปันผล 10% ของกำไรที่เก็บไว้ในบริษัท (ต้นทุนตอนเอาออกภายหลัง)
+    countDeferred: false    // true = นับภาษีเงินปันผล 10% ของกำไรที่เก็บไว้ในบริษัทไว้ล่วงหน้า (หน้าจอไม่ใช้: คิด 10% เฉพาะส่วนที่จ่ายออก)
   };
 
   function normLine(l) {
@@ -171,7 +171,7 @@
     if (o.ownerPayType !== '406' || !(o.feeFlat > 0)) o.ownerPayType = '401';
     if (o.dividendMethod !== 'final' && o.dividendMethod !== 'credit') o.dividendMethod = 'auto';
     o.salaryMode = o.salaryMode === 'manual' ? 'manual' : 'auto';
-    o.countDeferred = o.countDeferred !== false;
+    o.countDeferred = o.countDeferred === true;
     // ค่าสรุปไว้แสดงผล
     o.revenue = sum(moved, 'amount');
     o.keptIncome = sum(lines.filter(function (l) { return !l.toCompany; }), 'amount');
