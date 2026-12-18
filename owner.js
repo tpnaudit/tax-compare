@@ -21,8 +21,8 @@
     queued[which] = true;
     requestAnimationFrame(function () { queued[which] = false; (which === 'plan' ? renderPlan : renderChunk)(); });
   }
-  function changePlan() { schedule('plan'); }
-  function changeChunk() { schedule('chunk'); }
+  function changePlan() { if (window.Jobs) window.Jobs.touch(); schedule('plan'); }
+  function changeChunk() { if (window.Jobs) window.Jobs.touch(); schedule('chunk'); }
 
   // ---------- ช่องกรอกที่ใช้ทั้งสองแท็บ ----------
   function money(label, key, change, extra) {
@@ -587,10 +587,18 @@
     ready = true;
   }
   /** รับตัวเลขจากแท็บ 1 */
-  function setFrom(o) { for (var k in o) if (o[k] !== undefined) S[k] = o[k]; }
+  function setFrom(o) { for (var k in o) if (o[k] !== undefined) S[k] = o[k]; if (window.Jobs) window.Jobs.touch(); }
+  function getState() { return JSON.parse(JSON.stringify(S)); }
+  /** ยังไม่ได้ใช้แท็บ 2–3 (ค่ายังเป็นค่าเริ่มต้นทั้งหมด) */
+  function isDefault() { for (var k in DEF) if (S[k] !== DEF[k]) return false; return true; }
+  function setState(o) {
+    reset();
+    if (o) for (var k in DEF) if (o[k] !== undefined) S[k] = o[k];
+    if (ready) { pnlPlan.sync(); pnlChunk.sync(); }
+  }
 
   window.OwnerTab = {
-    init: init, setFrom: setFrom,
+    init: init, setFrom: setFrom, getState: getState, setState: setState, isDefault: isDefault,
     plan: { show: renderPlan },
     chunk: { show: renderChunk }
   };

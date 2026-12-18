@@ -56,6 +56,7 @@
 
   var pnl, chart, queued = false, ready = false;
   function change() {
+    if (window.Jobs) window.Jobs.touch();
     if (queued) return;
     queued = true;
     requestAnimationFrame(function () { queued = false; render(); });
@@ -623,5 +624,14 @@
     ready = true;
   }
 
-  window.CompareTab = { init: init, show: render, render: render };
+  /** ค่าที่กรอกทั้งหมดของแท็บนี้ สำหรับบันทึกเป็นงาน */
+  function getState() { return JSON.parse(JSON.stringify(S, function (k, v) { return k === 'uid' ? undefined : v; })); }
+  function setState(o) {
+    reset();
+    if (o) for (var k in DEF) if (k !== 'lines' && o[k] !== undefined) S[k] = o[k];
+    if (o && o.lines && o.lines.length) { S.lines = copyLines(o.lines); shape += 1; }
+    if (ready) { pnl.sync(); render(); }
+  }
+
+  window.CompareTab = { init: init, show: render, render: render, getState: getState, setState: setState };
 })();

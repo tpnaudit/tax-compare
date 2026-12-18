@@ -49,6 +49,51 @@ button,input,select{font:inherit;color:inherit}
 .tabs button:hover{color:var(--deep)}
 .tabs button[aria-selected=true]{color:var(--deep);border-bottom-color:var(--deep)}
 
+/* แถบงานของลูกค้า และหน้าต่างผังลูกค้า */
+.jobbar{background:#fff;border-bottom:1px solid var(--line)}
+.jobbar .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px 16px;flex-wrap:wrap;padding-top:8px;padding-bottom:8px}
+.jb-cur{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 8px;font-size:var(--fs-xs);min-width:0}
+.jb-cur b{font-weight:600}
+.jb-k,.jb-st,.jb-none{color:var(--muted)}
+.jb-act{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.link-btn.sm{font-size:var(--fs-xs)}
+.link-btn.danger,.link-btn.warn{color:var(--risk)}
+.jd{width:min(780px,calc(100vw - 24px));max-height:calc(100vh - 48px);padding:0;border:1px solid var(--line);border-top:3px solid var(--teal);color:var(--ink);background:#fff;overscroll-behavior:contain}
+.jd::backdrop{background:rgba(10,38,46,.45)}
+.jd-head{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 22px 10px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.jd-head h2{font:600 var(--fs-m)/1.4 var(--fd);color:var(--deep)}
+.jd-body{padding:14px 22px 18px}
+.jd-msg{margin:12px 22px 0;padding:8px 12px;background:#fbeee6;color:var(--risk);font-size:var(--fs-xs)}
+.jd-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.jb-search{flex:1 1 220px;min-width:0;border:1px solid var(--ctl);border-radius:4px;padding:6px 10px;background:#fff}
+.jd-list{display:grid;gap:12px;margin-top:14px}
+.jc{border:1px solid var(--line);padding:12px 14px}
+.jc-head{display:flex;justify-content:space-between;gap:8px 12px;align-items:flex-start;flex-wrap:wrap}
+.jc-name{font:600 var(--fs-s)/1.4 var(--fd);color:var(--ink)}
+.jc-meta,.jj-sum{font-size:var(--fs-xs);color:var(--muted)}
+.jc-act,.jj-act{display:flex;gap:4px 12px;align-items:center;flex-wrap:wrap}
+.jj-list{margin-top:10px;border-top:1px solid var(--line)}
+.jj{display:flex;justify-content:space-between;gap:6px 14px;padding:9px 0;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:center}
+.jj:last-child{border-bottom:0}
+.jj.cur{background:var(--tint);margin:0 -14px;padding:9px 14px}
+.jj-main{min-width:0;flex:1 1 280px}
+.jj-name{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.jd-empty{padding:22px 0 6px;max-width:60ch}
+.jd-empty-t{font:600 var(--fs-m)/1.4 var(--fd);color:var(--deep);margin-bottom:4px}
+.jd-none{color:var(--muted);font-size:var(--fs-xs);margin-top:8px}
+.jd-form{display:grid;gap:12px;max-width:480px}
+.jd-form h3{font:600 var(--fs-m)/1.4 var(--fd);color:var(--deep)}
+.jd-form input[type=text],.jd-form select{display:block;width:100%;margin-top:4px;border:1px solid var(--ctl);border-radius:4px;padding:7px 10px;background:#fff}
+.jd-err{color:var(--risk);font-size:var(--fs-xs);min-height:1.2em}
+.jd-err:empty{min-height:0}
+.jd-foot{display:flex;gap:8px}
+.jd-drive{padding:12px 22px 18px;border-top:1px solid var(--line);background:var(--tint)}
+.jd-drive h3{font:600 var(--fs-s)/1.4 var(--fd);color:var(--deep)}
+.jd-drive .sub{max-width:none}
+.jd-row{display:flex;gap:14px;align-items:center;margin-top:8px}
+.jd-drive > .btn{margin-top:8px}
+@media print{.jobbar{display:none}}
+
 /* โครงหน้า */
 .page{max-width:1280px;margin:0 auto;padding:24px 24px 40px;display:grid;grid-template-columns:minmax(300px,372px) minmax(0,1fr);grid-template-areas:"ctl head" "ctl rest";gap:20px 28px;align-items:start}
 .head{grid-area:head;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;min-width:0}
@@ -310,6 +355,30 @@ footer .wrap{padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;ga
   </div>
 </nav>
 
+<div class="jobbar" role="region" aria-label="งานของลูกค้า">
+  <div class="wrap">
+    <div class="jb-cur" id="jb-cur"></div>
+    <div class="jb-act">
+      <button type="button" class="btn ghost sm" id="jb-list" aria-haspopup="dialog">ผังลูกค้า</button>
+      <button type="button" class="btn sm" id="jb-save" aria-haspopup="dialog">บันทึกเป็นงาน</button>
+      <button type="button" class="btn ghost sm" id="jb-new" hidden>งานใหม่ของลูกค้านี้</button>
+      <button type="button" class="btn ghost sm" id="jb-xlsx">ดาวน์โหลด Excel</button>
+      <button type="button" class="link-btn sm" id="jb-drive" hidden></button>
+    </div>
+  </div>
+</div>
+
+<dialog class="jd" id="jobs-dlg" aria-labelledby="jobs-title">
+  <div class="jd-head">
+    <h2 id="jobs-title">ผังลูกค้า</h2>
+    <button type="button" class="link-btn" id="jobs-close">ปิด</button>
+  </div>
+  <p class="jd-msg" id="jobs-msg" role="status" hidden></p>
+  <div class="jd-body" id="jobs-body"></div>
+  <div class="jd-drive" id="jobs-drive"></div>
+  <input type="file" id="jobs-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+</dialog>
+
 <main id="main">
 
   <!-- แท็บ 1: จดบริษัทคุ้มไหม -->
@@ -446,10 +515,13 @@ footer .wrap{padding-top:14px;padding-bottom:14px;display:flex;flex-wrap:wrap;ga
   </div>
 </footer>
 
-<script src="tax-core.js?v=7"></script>
-<script src="ui.js?v=7"></script>
-<script src="compare.js?v=7"></script>
-<script src="owner.js?v=7"></script>
-<script src="main.js?v=7"></script>
+<script src="tax-core.js?v=8"></script>
+<script src="ui.js?v=8"></script>
+<script src="compare.js?v=8"></script>
+<script src="owner.js?v=8"></script>
+<script src="main.js?v=8"></script>
+<script src="excel.js?v=8"></script>
+<script src="drive.js?v=8"></script>
+<script src="jobs.js?v=8"></script>
 </body>
 </html>
