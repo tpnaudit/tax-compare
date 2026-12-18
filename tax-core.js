@@ -328,8 +328,8 @@
     } else {
       ownerCost = ownerSide(c, S, D, taxable, citAmt, method, false);
     }
-    // ให้กรรมการกู้เงินส่วนที่ไม่ได้จ่ายปันผล: ดอกเบี้ยจากกรรมการเป็นรายได้บริษัท (เงินย้ายกระเป๋า ไม่ใช่ต้นทุน)
-    // ต้นทุนจริงคือภาษีธุรกิจเฉพาะของดอกเบี้ย และภาษีนิติบุคคลที่เพิ่มขึ้นจากดอกเบี้ยสุทธิ (คิดตามอัตรา SME/20% ของบริษัทนี้)
+    // ให้กรรมการกู้เงินส่วนที่ไม่ได้จ่ายปันผล: ดอกเบี้ยคิดเฉพาะทางภาษี (ม.65 ทวิ (4)) ไม่บันทึกบัญชีและไม่ได้จ่ายจริง
+    // บริษัทเสียภาษีธุรกิจเฉพาะของดอกเบี้ย และภาษีนิติบุคคลที่เพิ่มขึ้นจากดอกเบี้ยสุทธิ (คิดตามอัตรา SME/20% ของบริษัทนี้)
     var loan = 0, interest = 0, sbt = 0, loanCorp = 0;
     if (c.dirLoan && after - D > 0.5) {
       loan = after - D; interest = loan * c.loanRate; sbt = interest * RULES.sbtRate;
@@ -342,8 +342,8 @@
 
     var o = ownerSide(c, S, D, taxable, citAmt, method, true);
     var keptNet = sum(c.kept, 'amount') - sum(c.kept, 'expense');   // รายได้ที่คงไว้ หลังค่าใช้จ่ายจริงของรายการนั้น
-    var cash = keptNet + S + D - o.cost + loan - interest;     // เงินสดถึงมือรวมเงินกู้ (หักดอกเบี้ยที่จ่ายคืนบริษัท)
-    var retained = after - D + interest - sbt - loanCorp;     // เงินของบริษัท (รวมลูกหนี้กรรมการ = loan)
+    var cash = keptNet + S + D - o.cost + loan;              // เงินสดถึงมือรวมเงินกู้ (ดอกเบี้ยไม่ได้จ่ายจริง)
+    var retained = after - D - sbt - loanCorp;                // เงินของบริษัท (รวมลูกหนี้กรรมการ = loan) หลังจ่ายภาษีของดอกเบี้ย
     var corpTax = citAmt + forgoneCorp;
     var keptTax = Math.min(c.baseCost, o.cost);
     return {
