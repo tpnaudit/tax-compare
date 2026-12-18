@@ -100,99 +100,160 @@
 
   // ---------------------------------------------------------------------
   // แท็บ 1: จดบริษัทคุ้มไหม
+  // รายได้เป็นรายการได้หลายทาง (lines) แต่ละรายการเลือกได้ว่าจะย้ายเข้าบริษัทหรือคงไว้ในชื่อตัวเอง
   // ---------------------------------------------------------------------
 
+  // ประเภทรายการรายได้ (รวม TYPES ของธุรกิจ + เงินเดือนจากนายจ้าง + ค่าเช่าทรัพย์สิน)
+  var KINDS = {
+    salary:    { id: 'salary',    sec: '40(1)', flat: 0,   actual: false, cap: true,  wht: 0,    movable: false, fee: false },
+    freelance: { id: 'freelance', sec: '40(2)', flat: 0.5, actual: false, cap: true,  wht: 0.03, movable: true,  fee: false },
+    rent:      { id: 'rent',      sec: '40(5)', flat: 0.3, actual: true,  cap: false, wht: 0.05, movable: true,  fee: false },
+    prof30:    { id: 'prof30',    sec: '40(6)', flat: 0.3, actual: true,  cap: false, wht: 0.03, movable: true,  fee: true },
+    prof60:    { id: 'prof60',    sec: '40(6)', flat: 0.6, actual: true,  cap: false, wht: 0.03, movable: true,  fee: true },
+    contract:  { id: 'contract',  sec: '40(7)', flat: 0.6, actual: true,  cap: false, wht: 0.03, movable: true,  fee: false },
+    trade60:   { id: 'trade60',   sec: '40(8)', flat: 0.6, actual: true,  cap: false, wht: 0.03, movable: true,  fee: false },
+    service:   { id: 'service',   sec: '40(8)', flat: 0,   actual: true,  cap: false, wht: 0.03, movable: true,  fee: false }
+  };
+
   var DEFAULTS = {
-    type: 'freelance',
-    revenue: 1500000,
-    expenseRate: 0.2,
-    expense: null,          // ถ้าใส่เป็นบาท จะใช้แทน expenseRate
+    lines: null,            // [{ kind, amount, expMode: 'pct'|'baht', expRate, expense, toCompany, whtShare }]
+    // รูปแบบเดิม (รายได้ทางเดียว) ยังใช้ได้: แปลงเป็น lines ใน normalize
+    type: 'freelance', revenue: 1500000, expenseRate: 0.2, expense: null, otherSalary: 0, whtShare: 0,
     allowances: 60000,
-    otherSalary: 0,
     companyCost: 40000,
     payout: 1,
     salaryMode: 'auto',     // auto = หาเงินเดือนที่ภาษีรวมต่ำสุด
     salary: 0,              // ต่อปี ใช้เมื่อ salaryMode = manual
-    ownerPayType: '401',    // 401 = เงินเดือน, 406 = ค่าวิชาชีพอิสระ (เฉพาะประเภท 40(6))
+    ownerPayType: '401',    // 401 = เงินเดือน, 406 = ค่าวิชาชีพอิสระ (เมื่อมีรายได้ 40(6) ย้ายเข้าบริษัท)
     dividendMethod: 'auto', // final = จบที่ 10%, credit = รวมคำนวณ + เครดิตภาษี, auto = ทางที่ต่ำกว่า
     smeCapital: true,
-    whtShare: 0,            // สัดส่วนรายได้ที่ถูกหัก ณ ที่จ่าย 3%
     refundPersonal: true,
-    refundCorp: false       // ค่าเริ่มต้นเดียวกับไฟล์ Excel: บริษัทไม่ขอคืน
+    refundCorp: false,      // ค่าเริ่มต้นเดียวกับไฟล์ Excel: บริษัทไม่ขอคืน
+    countDeferred: true     // นับภาษีเงินปันผล 10% ของกำไรที่เก็บไว้ในบริษัท (ต้นทุนตอนเอาออกภายหลัง)
   };
+
+  function normLine(l) {
+    var k = KINDS[l && l.kind] ? l.kind : 'freelance', K = KINDS[k];
+    var amount = Math.max(0, num(l.amount));
+    var mode = l.expMode === 'baht' ? 'baht' : 'pct';
+    var rate = clamp(num(l.expRate), 0, 1.5);
+    var exp = mode === 'baht' ? Math.max(0, num(l.expense)) : amount * rate;
+    if (k === 'salary') exp = 0;
+    return {
+      kind: k, amount: amount, expMode: mode, expRate: mode === 'baht' ? (amount > 0 ? exp / amount : 0) : rate,
+      expense: exp,
+      toCompany: K.movable && l.toCompany !== false,
+      whtShare: K.wht > 0 ? clamp(num(l.whtShare), 0, 1) : 0
+    };
+  }
 
   function normalize(p) {
     var o = {}, k;
     for (k in DEFAULTS) o[k] = DEFAULTS[k];
     if (p) for (k in p) if (p[k] !== undefined) o[k] = p[k];
-    if (!TYPES[o.type]) o.type = DEFAULTS.type;
-    o.revenue = Math.max(0, num(o.revenue));
-    o.expenseRate = clamp(num(o.expenseRate), 0, 1.5);
+    var lines;
+    if (o.lines && o.lines.length !== undefined) {
+      lines = o.lines.map(normLine);
+    } else {
+      var t = TYPES[o.type] ? o.type : DEFAULTS.type;
+      var hasExp = o.expense !== null && o.expense !== undefined && isFinite(+o.expense);
+      lines = [normLine({ kind: t, amount: o.revenue, expMode: hasExp ? 'baht' : 'pct', expRate: o.expenseRate, expense: o.expense, toCompany: true, whtShare: o.whtShare })];
+      if (num(o.otherSalary) > 0) lines.push(normLine({ kind: 'salary', amount: o.otherSalary }));
+    }
+    o.lines = lines;
     o.allowances = Math.max(0, num(o.allowances));
-    o.otherSalary = Math.max(0, num(o.otherSalary));
     o.companyCost = Math.max(0, num(o.companyCost));
     o.payout = clamp(num(o.payout, 1), 0, 1);
     o.salary = Math.max(0, num(o.salary));
-    o.whtShare = clamp(num(o.whtShare), 0, 1);
-    if (o.ownerPayType !== '406' || !TYPES[o.type].fee) o.ownerPayType = '401';
+    var moved = lines.filter(function (l) { return l.toCompany; });
+    o.feeFlat = 0;
+    moved.forEach(function (l) { if (KINDS[l.kind].fee && l.amount > 0) o.feeFlat = Math.max(o.feeFlat, KINDS[l.kind].flat); });
+    if (o.ownerPayType !== '406' || !(o.feeFlat > 0)) o.ownerPayType = '401';
     if (o.dividendMethod !== 'final' && o.dividendMethod !== 'credit') o.dividendMethod = 'auto';
     o.salaryMode = o.salaryMode === 'manual' ? 'manual' : 'auto';
+    o.countDeferred = o.countDeferred !== false;
+    // ค่าสรุปไว้แสดงผล
+    o.revenue = sum(moved, 'amount');
+    o.keptIncome = sum(lines.filter(function (l) { return !l.toCompany; }), 'amount');
     return o;
   }
 
-  function expenseOf(p) {
-    return (p.expense !== null && p.expense !== undefined && isFinite(+p.expense)) ? Math.max(0, +p.expense) : p.revenue * p.expenseRate;
+  function sum(list, key) { var s = 0; for (var i = 0; i < list.length; i++) s += list[i][key]; return s; }
+
+  /** ค่าใช้จ่ายจริงของรายการที่ย้ายเข้าบริษัท (ใช้ในข้อมูลสรุป) */
+  function expenseOf(p) { return sum(normalize(p).lines.filter(function (l) { return l.toCompany; }), 'expense'); }
+
+  /**
+   * ภาษีบุคคลธรรมดาจากรายการรายได้ + เงินได้จากบริษัท
+   * lines = รายการที่ยังอยู่ในชื่อตัวเอง · ex = { sal: 40(1) เพิ่ม, fee: 40(6) เพิ่ม, feeFlat, div: เงินปันผลรวมเครดิตที่นำมารวมคำนวณ }
+   */
+  function personalTax(lines, ex, A) {
+    var sal = ex.sal || 0, fee = ex.fee || 0, div = ex.div || 0;
+    var inc1 = sal, inc2 = 0, i, l, K;
+    for (i = 0; i < lines.length; i++) {
+      l = lines[i];
+      if (l.kind === 'salary') inc1 += l.amount; else if (l.kind === 'freelance') inc2 += l.amount;
+    }
+    var ded1 = salaryDed(inc1);
+    var ded2 = salaryDed(inc1 + inc2) - ded1;    // 40(2) ใช้เพดาน 100,000 ร่วมกับ 40(1)
+    var rows = [], dedOther = 0, incOther = 0;
+    for (i = 0; i < lines.length; i++) {
+      l = lines[i]; K = KINDS[l.kind];
+      if (K.cap) continue;
+      var flatAmt = K.flat * l.amount, d, m;
+      if (K.actual && l.expense > flatAmt) { d = l.expense; m = 'actual'; } else { d = flatAmt; m = K.flat > 0 ? 'flat' : 'actual'; }
+      if (K.flat === 0) { d = l.expense; m = 'actual'; }
+      rows.push({ line: l, ded: d, method: m, flatAmount: flatAmt });
+      dedOther += d; incOther += l.amount;
+    }
+    var ded6 = fee * (ex.feeFlat || 0);
+    var assess = inc1 + inc2 + incOther + fee + div;
+    var net = Math.max(0, assess - ded1 - ded2 - dedOther - ded6 - A);
+    var prog = pitProgressive(net);
+    var alt = minTax(assess - inc1);
+    return {
+      inc1: inc1, ded1: ded1, inc2: inc2, ded2: ded2, incOther: incOther, dedOther: dedOther, rows: rows,
+      inc6: fee, ded6: ded6, divIncluded: div, assess: assess,
+      net: net, taxProgressive: prog, taxMin: alt, pit: Math.max(prog, alt), usedMinTax: alt > prog, topRate: pitTopRate(net)
+    };
   }
 
-  /** ทางที่ 1: ทำในนามบุคคลธรรมดา */
+  /** ภาษีหัก ณ ที่จ่ายของรายการ (ไม่รวมเงินเดือน) */
+  function lineWht(lines) { var w = 0; for (var i = 0; i < lines.length; i++) w += lines[i].amount * lines[i].whtShare * KINDS[lines[i].kind].wht; return w; }
+  /** นายจ้างหักภาษีเงินเดือนไว้ประมาณเท่าภาษีของเงินเดือนอย่างเดียว */
+  function salaryWhtOf(inc1, A) { return pitProgressive(Math.max(0, inc1 - salaryDed(inc1) - A)); }
+
+  /** ทางที่ 1: ทำในนามบุคคลธรรมดา (ทุกรายการอยู่ในชื่อตัวเอง) */
   function calcIndividual(p0) {
-    var p = normalize(p0), t = TYPES[p.type];
-    var R = p.revenue, E = expenseOf(p), J = p.otherSalary, A = p.allowances;
-
-    var dedSalary = salaryDed(J);
-    var dedBiz, method, flatAmount;
-    if (t.shared) {
-      // 40(2) ใช้เพดาน 100,000 ร่วมกับเงินเดือน 40(1)
-      flatAmount = salaryDed(J + R) - dedSalary;
-      dedBiz = flatAmount;
-      method = 'flat';
-    } else {
-      flatAmount = t.flat * R;
-      if (t.actual && E > flatAmount) { dedBiz = E; method = 'actual'; }
-      else { dedBiz = flatAmount; method = t.flat > 0 ? 'flat' : 'actual'; }
-    }
-
-    var net = Math.max(0, J + R - dedSalary - dedBiz - A);
-    var prog = pitProgressive(net);
-    var alt = minTax(R);
-    var pit = Math.max(prog, alt);
-
-    var whtBiz = R * p.whtShare * RULES.serviceWht;
-    var salaryWht = pitProgressive(Math.max(0, J - dedSalary - A)); // นายจ้างหักไว้ประมาณเท่าภาษีของเงินเดือนอย่างเดียว
-    var refundable = Math.max(0, whtBiz + salaryWht - pit);
+    var p = p0 && p0._norm ? p0 : normalize(p0);
+    var L = p.lines, A = p.allowances;
+    var t = personalTax(L, {}, A);
+    var wht = lineWht(L);
+    var salaryWht = salaryWhtOf(t.inc1, A);
+    var refundable = Math.max(0, wht + salaryWht - t.pit);
     var forgone = p.refundPersonal ? 0 : refundable;
-    var taxCost = pit + forgone;
-
+    var cost = t.pit + forgone;
+    var income = sum(L, 'amount'), expense = sum(L, 'expense');
+    var moved = L.filter(function (l) { return l.toCompany; });
+    var biz = t.rows.filter(function (r) { return r.line.toCompany; });
     return {
-      route: 'individual',
-      revenue: R, expense: E, otherSalary: J, allowances: A,
-      dedSalary: dedSalary, dedBiz: dedBiz, dedMethod: method, flatRate: t.flat, flatAmount: flatAmount,
-      net: net, taxProgressive: prog, taxMin: alt, pit: pit, usedMinTax: alt > prog,
-      wht: whtBiz, refundable: refundable, whtForgone: forgone,
-      totalTax: taxCost, companyCost: 0, routeCost: taxCost,
-      cash: J + R - E - taxCost, retained: 0, wealth: J + R - E - taxCost,
-      topRate: pitTopRate(net),
-      parts: { pit: pit, cit: 0, dividend: 0, wht: forgone, companyCost: 0 }
+      route: 'individual', tax: t,
+      revenue: sum(moved, 'amount'), expense: expense, income: income, otherSalary: t.inc1, allowances: A,
+      dedSalary: t.ded1, dedBiz: t.ded2 + sum(biz, 'ded'),
+      dedMethod: biz.length ? biz[0].method : (t.inc2 > 0 ? 'flat' : 'actual'),
+      flatAmount: t.inc2 > 0 ? t.ded2 : sum(biz, 'flatAmount'),
+      net: t.net, taxProgressive: t.taxProgressive, taxMin: t.taxMin, pit: t.pit, usedMinTax: t.usedMinTax,
+      wht: wht, salaryWht: salaryWht, refundable: refundable, whtForgone: forgone,
+      totalTax: cost, companyCost: 0, routeCost: cost,
+      cash: income - expense - cost, retained: 0, wealth: income - expense - cost,
+      topRate: t.topRate,
+      parts: { pit: t.pit, cit: 0, dividend: 0, wht: forgone, later: 0, companyCost: 0 }
     };
   }
 
   /** ฝั่งเจ้าของเมื่อมีบริษัท คืนค่าต้นทุนภาษีของเจ้าของ (ตัวเลข) หรือรายละเอียด */
   function ownerSide(c, S, D, taxable, citAmt, method, detail) {
     var is406 = c.is406;
-    var inc1 = c.J + (is406 ? 0 : S);
-    var ded1 = salaryDed(inc1);
-    var inc6 = is406 ? S : 0;
-    var ded6 = inc6 * c.flat;
     var credit = 0, incDiv = 0, divFinal = 0;
     if (method === 'credit') {
       // เครดิตภาษีเงินปันผล ม.47 ทวิ = ภาษีนิติบุคคลของกำไรส่วนที่จ่ายปันผล
@@ -201,39 +262,44 @@
     } else {
       divFinal = D * RULES.dividendWht;
     }
-    var net = Math.max(0, inc1 + inc6 + incDiv - ded1 - ded6 - c.A);
-    var prog = pitProgressive(net);
-    var alt = minTax(inc6 + incDiv);
-    var pit = Math.max(prog, alt);
+    var t = personalTax(c.kept, { sal: is406 ? 0 : S, fee: is406 ? S : 0, feeFlat: c.flat, div: incDiv }, c.A);
     var forgone = 0;
     if (!c.refundPersonal) {
-      var salaryWht = pitProgressive(Math.max(0, inc1 - ded1 - c.A));
-      var pool = salaryWht + inc6 * RULES.serviceWht + (method === 'credit' ? D * RULES.dividendWht + credit : 0);
-      forgone = Math.max(0, pool - pit);
+      var pool = salaryWhtOf(t.inc1, c.A) + c.keptWht + t.inc6 * RULES.serviceWht + (method === 'credit' ? D * RULES.dividendWht + credit : 0);
+      forgone = Math.max(0, pool - t.pit);
     }
-    var cost = pit - credit + divFinal + forgone;
+    var cost = t.pit - credit + divFinal + forgone;
     if (!detail) return cost;
     return {
-      method: method, inc1: inc1, ded1: ded1, inc6: inc6, ded6: ded6,
-      dividendIncluded: incDiv, credit: credit, net: net,
-      taxProgressive: prog, taxMin: alt, pit: pit, usedMinTax: alt > prog,
+      method: method, tax: t, inc1: t.inc1, ded1: t.ded1, inc6: t.inc6, ded6: t.ded6,
+      dividendIncluded: incDiv, credit: credit, net: t.net,
+      taxProgressive: t.taxProgressive, taxMin: t.taxMin, pit: t.pit, usedMinTax: t.usedMinTax,
       dividendTax: method === 'credit' ? 0 : divFinal,
-      pitNet: pit - credit, whtForgone: forgone, cost: cost, topRate: pitTopRate(net)
+      pitNet: t.pit - credit, whtForgone: forgone, cost: cost, topRate: t.topRate
     };
   }
 
   function companyContext(p) {
-    var t = TYPES[p.type];
-    var R = p.revenue, E = expenseOf(p), K = p.companyCost;
+    var moved = p.lines.filter(function (l) { return l.toCompany; });
+    var kept = p.lines.filter(function (l) { return !l.toCompany; });
+    var R = sum(moved, 'amount'), E = sum(moved, 'expense'), K = p.companyCost;
+    var J = 0;
+    kept.forEach(function (l) { if (l.kind === 'salary') J += l.amount; });
+    // ภาษีของรายได้ที่คงไว้ในชื่อตัวเอง เมื่อไม่มีเงินจากบริษัทเลย (ใช้แยกว่าส่วนไหนคือภาษีตอนเอาเงินออก)
+    var baseT = personalTax(kept, {}, p.allowances);
+    var keptWht = lineWht(kept);
+    var baseForgone = p.refundPersonal ? 0 : Math.max(0, salaryWhtOf(baseT.inc1, p.allowances) + keptWht - baseT.pit);
     return {
-      p: p, R: R, E: E, K: K, J: p.otherSalary, A: p.allowances,
+      p: p, R: R, E: E, K: K, J: J, A: p.allowances, kept: kept, keptWht: keptWht,
+      keptOther: baseT.assess - baseT.inc1 - baseT.ded2 - baseT.dedOther, // เงินได้สุทธิส่วนที่ไม่ใช่ 40(1) ก่อนลดหย่อน
+      baseCost: baseT.pit + baseForgone,
       P0: R - E - K,
       sme: !!p.smeCapital && R <= RULES.smeRevenueCap,
-      whtCorp: R * p.whtShare * RULES.serviceWht,
-      is406: p.ownerPayType === '406' && t.fee,
-      flat: t.flat,
+      whtCorp: lineWht(moved),
+      is406: p.ownerPayType === '406' && p.feeFlat > 0,
+      flat: p.feeFlat,
       refundPersonal: !!p.refundPersonal, refundCorp: !!p.refundCorp,
-      payout: p.payout, method: p.dividendMethod
+      payout: p.payout, method: p.dividendMethod, countDeferred: p.countDeferred
     };
   }
 
@@ -246,6 +312,7 @@
     var forgoneCorp = c.refundCorp ? 0 : Math.max(0, c.whtCorp - citAmt);
     var after = profit - citAmt - forgoneCorp;
     var D = c.payout * Math.max(0, after);
+    var later = c.countDeferred ? Math.max(0, after - D) * RULES.dividendWht : 0;
 
     var method = c.method, ownerCost;
     if (method === 'auto') {
@@ -255,23 +322,28 @@
     } else {
       ownerCost = ownerSide(c, S, D, taxable, citAmt, method, false);
     }
-    var totalTax = citAmt + forgoneCorp + ownerCost;
+    var totalTax = citAmt + forgoneCorp + ownerCost + later;
     if (!detail) return totalTax;
 
     var o = ownerSide(c, S, D, taxable, citAmt, method, true);
-    var cash = c.J + S + D - o.cost;
+    var keptNet = sum(c.kept, 'amount') - sum(c.kept, 'expense');   // รายได้ที่คงไว้ หลังค่าใช้จ่ายจริงของรายการนั้น
+    var cash = keptNet + S + D - o.cost;
     var retained = after - D;
+    var corpTax = citAmt + forgoneCorp;
+    var keptTax = Math.min(c.baseCost, o.cost);
     return {
       route: 'company',
-      revenue: c.R, expense: c.E, companyCost: c.K, otherSalary: c.J, allowances: c.A,
+      revenue: c.R, expense: c.E, companyCost: c.K, otherSalary: c.J, keptIncome: sum(c.kept, 'amount'), keptExpense: sum(c.kept, 'expense'), allowances: c.A,
       profitBeforeOwner: c.P0, salary: S, payType: c.is406 ? '406' : '401',
       profit: profit, taxable: taxable, sme: c.sme, cit: citAmt,
       whtCorp: c.whtCorp, whtForgoneCorp: forgoneCorp,
-      afterTax: after, dividend: D, payout: c.payout, retained: retained,
+      afterTax: after, dividend: D, payout: c.payout, retained: retained, deferredTax: later,
       owner: o, dividendMethod: method,
+      // แยกภาษีเป็น 3 ก้อน: ภาษีของบริษัท / ภาษีตอนเอาเงินออกจากบริษัท / ภาษีของรายได้ที่คงไว้ในชื่อตัวเอง
+      split: { corp: corpTax, extract: o.cost - keptTax + later, kept: keptTax },
       totalTax: totalTax, routeCost: totalTax + c.K,
-      cash: cash, wealth: cash + retained,
-      parts: { pit: o.pitNet, cit: citAmt, dividend: o.dividendTax, wht: forgoneCorp + o.whtForgone, companyCost: c.K }
+      cash: cash, wealth: cash + retained - later,
+      parts: { pit: o.pitNet, cit: citAmt, dividend: o.dividendTax, wht: forgoneCorp + o.whtForgone, later: later, companyCost: c.K }
     };
   }
 
@@ -279,15 +351,16 @@
   function bestSalary(c) {
     var P0 = c.P0;
     if (!(P0 > 0)) return 0;
-    var cands = [0, P0], i, T, S;
+    var cands = [0, P0], i, T;
     var thresholds = [0, 150000, 300000, 500000, 750000, 1000000, 2000000, 5000000];
-    var J = c.J, A = c.A;
+    var J = c.J, A = c.A - c.keptOther;   // รายได้อื่นที่คงไว้ดันขั้นภาษีขึ้นเหมือนลดค่าลดหย่อน
     if (!c.is406) {
       cands.push(200000 - J);
       for (i = 0; i < thresholds.length; i++) {
         T = thresholds[i];
         var incHalf = (T + A) * 2;
         cands.push((incHalf <= 200000 ? incHalf : T + A + 100000) - J);
+        cands.push(T + c.A + 100000 - J, (T + c.A) * 2 - J);
       }
     } else {
       var base1 = J - salaryDed(J);
@@ -321,7 +394,7 @@
 
   /** ทางที่ 2: ทำในนามบริษัท */
   function calcCompany(p0) {
-    var p = normalize(p0), c = companyContext(p);
+    var p = p0 && p0._norm ? p0 : normalize(p0), c = companyContext(p);
     var auto = p.salaryMode !== 'manual';
     var S = auto ? bestSalary(c) : p.salary;
     var r = companyAt(c, S, true);
@@ -332,6 +405,7 @@
   /** เทียบสองทางที่รายได้ปัจจุบัน */
   function compare(p0) {
     var p = normalize(p0);
+    p._norm = true;
     var ind = calcIndividual(p), co = calcCompany(p);
     var saving = ind.routeCost - co.routeCost; // > 0 = บริษัทเสียน้อยกว่า
     return {
@@ -343,26 +417,34 @@
     };
   }
 
-  function costsAt(p, x) {
+  /** เปลี่ยนรายได้ที่ย้ายเข้าบริษัทรวมเป็น x โดยคงสัดส่วนระหว่างรายการ และสัดส่วนค่าใช้จ่ายต่อรายได้ */
+  function scaleTo(p, x) {
     var q = {}, k;
     for (k in p) q[k] = p[k];
+    var tot = p.revenue, moved = p.lines.filter(function (l) { return l.toCompany; }).length;
+    q.lines = p.lines.map(function (l) {
+      if (!l.toCompany) return l;
+      var f = tot > 0 ? l.amount / tot : 1 / moved;
+      var a = x * f;
+      return { kind: l.kind, amount: a, expMode: 'pct', expRate: l.expRate, expense: a * l.expRate, toCompany: true, whtShare: l.whtShare };
+    });
     q.revenue = x;
-    q.expense = null; // ตามเส้นกราฟใช้ค่าใช้จ่ายเป็นสัดส่วนของรายได้
+    q._norm = true;
+    return q;
+  }
+
+  function costsAt(p, x) {
+    var q = scaleTo(p, x);
     var ind = calcIndividual(q);
-    var c = companyContext(normalize(q));
+    var c = companyContext(q);
     var S = q.salaryMode === 'manual' ? clamp(q.salary, 0, Math.max(0, c.P0)) : bestSalary(c);
     var tax = companyAt(c, S, false);
     return { x: x, individual: ind.routeCost, company: tax + c.K, companyTax: tax, salary: S };
   }
 
-  function prepCurve(p0) {
-    var p = normalize(p0);
-    if (p.expense !== null && p.expense !== undefined && p.revenue > 0) p.expenseRate = clamp(expenseOf(p) / p.revenue, 0, 1.5);
-    p.expense = null;
-    return p;
-  }
+  function prepCurve(p0) { var p = normalize(p0); p._norm = true; return p; }
 
-  /** ภาษีและต้นทุนของสองทางที่รายได้ x (ค่าใช้จ่ายเป็นสัดส่วนเดิมของรายได้) */
+  /** ภาษีและต้นทุนของสองทางที่รายได้ย้ายเข้าบริษัท x (ค่าใช้จ่ายเป็นสัดส่วนเดิมของรายได้) */
   function costAt(p0, x) { return costsAt(prepCurve(p0), Math.max(0, x)); }
 
   /** เส้นกราฟภาษีและต้นทุนของสองทาง ตั้งแต่รายได้ 0 ถึง xmax (extra = จุดที่ต้องมีบนเส้นพอดี เช่น รายได้ปัจจุบัน จุดคุ้ม) */
@@ -382,7 +464,7 @@
     return out;
   }
 
-  /** จุดคุ้ม: รายได้ที่ต้นทุนของสองทางเท่ากัน ค้นถึง limit (ค่าเริ่มต้น 30 ล้านบาท) */
+  /** จุดคุ้ม: รายได้ (ส่วนที่ย้ายเข้าบริษัท) ที่ต้นทุนของสองทางเท่ากัน ค้นถึง limit (ค่าเริ่มต้น 30 ล้านบาท) */
   function breakevens(p0, limit) {
     var p = prepCurve(p0);
     limit = limit || RULES.smeRevenueCap;
@@ -639,10 +721,10 @@
   }
 
   return {
-    RULES: RULES, TYPES: TYPES, DEFAULTS: DEFAULTS, EXTRACT_DEFAULTS: EXTRACT_DEFAULTS,
+    RULES: RULES, TYPES: TYPES, KINDS: KINDS, DEFAULTS: DEFAULTS, EXTRACT_DEFAULTS: EXTRACT_DEFAULTS,
     tiered: tiered, pitProgressive: pitProgressive, pitTopRate: pitTopRate, minTax: minTax, cit: cit,
     profitForCit: profitForCit, salaryDed: salaryDed,
-    normalize: normalize, expenseOf: expenseOf,
+    normalize: normalize, expenseOf: expenseOf, personalTax: personalTax,
     calcIndividual: calcIndividual, calcCompany: calcCompany, compare: compare,
     curve: curve, costAt: costAt, breakevens: breakevens,
     normalizeExtract: normalizeExtract, extractCompare: extractCompare, extractSalarySweep: extractSalarySweep,
