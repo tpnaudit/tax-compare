@@ -34,7 +34,7 @@
     lines: PRESETS[0].lines, allowances: 60000,
     companyCost: 40000, payout: 1, salaryMode: 'auto', salary: 600000, ownerPayType: '401',
     dividendMethod: 'auto', smeCapital: true, refundPersonal: true, refundCorp: false, countDeferred: false,
-    dirLoan: false, loanRate: 0.015
+    dirLoan: false, loanRate: 0.015, feeCapPct: 0.5
   };
   var S = {}, uid = 0, shape = 0;
   function copyLines(ls) { return ls.map(function (l) { var o = {}; for (var k in l) o[k] = l[k]; uid += 1; o.uid = uid; return o; }); }
@@ -189,10 +189,21 @@
     });
     var payType = U.segField({
       label: 'บริษัทจ่ายให้คุณเป็น',
-      options: [{ v: '401', t: 'เงินเดือน 40(1)' }, { v: '406', t: 'ค่าวิชาชีพ 40(6)' }],
+      options: [{ v: '401', t: 'เงินเดือน 40(1)' }, { v: '406', t: 'ค่าวิชาชีพ 40(6)' }, { v: 'mix', t: 'ผสมสองแบบ' }],
       get: function () { return S.ownerPayType; }, set: function (v) { S.ownerPayType = v; },
-      hint: 'ค่าวิชาชีพหักเหมาได้ตามอัตรา 40(6) ใช้ได้เมื่อคุณให้บริการวิชาชีพแก่บริษัทจริง',
-      show: hasFee, change: change
+      hint: function () {
+        return S.ownerPayType === 'mix'
+          ? 'เงินเดือนสำหรับงานบริหาร 200,000 บาทแรกต่อปีหักค่าใช้จ่าย 50% ส่วนที่เกินจ่ายเป็นค่าวิชาชีพที่หัก 30% คุ้มกว่า ต้องมีสัญญาจ้างวิชาชีพแยกรายโปรเจกต์'
+          : 'ค่าวิชาชีพหักเหมาได้ตามอัตรา 40(6) ใช้ได้เมื่อคุณให้บริการวิชาชีพแก่บริษัทจริง';
+      },
+      show: hasFee, change: function () { pnl.sync(); change(); }
+    });
+    var feeCapF = U.pctField({
+      label: 'ค่าวิชาชีพไม่เกิน', min: 0, max: 1, step: 0.05,
+      get: function () { return S.feeCapPct; }, set: function (v) { S.feeCapPct = v; },
+      valueText: function () { return U.pct(S.feeCapPct) + ' ของรายได้งานวิชาชีพ'; },
+      hint: 'สัดส่วนของค่างานแต่ละโปรเจกต์ที่จ่ายเป็นค่าวิชาชีพให้คุณ ควรสมเหตุสมผลกับงานที่คุณทำและลงนามจริง',
+      show: function () { return hasFee() && S.ownerPayType === 'mix'; }, change: change
     });
     var payF = U.pctField({
       label: 'เอากำไรที่เหลือออกเป็นเงินปันผล', min: 0, max: 1, step: 0.05,
@@ -250,7 +261,7 @@
       chips,
       { group: 'รายได้ต่อปี', items: [incomeList()] },
       allowF,
-      { group: 'ถ้าจดบริษัท', items: [salMode, salF, payType, payF, loanF, rateF, costF] },
+      { group: 'ถ้าจดบริษัท', items: [salMode, salF, payType, feeCapF, payF, loanF, rateF, costF] },
       { group: 'ภาษีที่ถูกหัก ณ ที่จ่าย', items: [refP, refC] },
       { details: 'ตั้งค่าเพิ่มเติม', items: [{ group: '', items: [divF, smeF] }] }
     ], [h('button', { type: 'button', class: 'btn ghost', text: 'กลับเป็นค่าเริ่มต้น', onclick: function () { reset(); pnl.sync(); change(); } })]);
@@ -344,9 +355,11 @@
     if (co.profitBeforeOwner > 0 && P.revenue > 0) {
       var line = co.salary < 1
         ? ['ถ้าจด: ไม่ต้องจ่ายเงินเดือนให้ตัวเอง เอากำไรออกเป็นเงินปันผลเสียน้อยกว่า']
-        : ['ถ้าจด: บริษัทจ่าย' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'คุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
+        : ['ถ้าจด: บริษัทจ่าย' + payWord(co) + 'คุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
           ' บาทต่อเดือน ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
       // เก็บกำไรไว้ในบริษัท: ภาษีปันผลยังไม่เสีย แต่เงินสดถึงมือน้อยลง
+      if (co.payType === 'mix' && co.salary >= 1) line = ['ถ้าจด: บริษัทจ่ายเงินเดือนคุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.ownerSal / 12, 100)) }),
+        ' บาทต่อเดือน และค่าวิชาชีพ ', h('b', { text: b(U.roundTo(co.ownerFee, 1000)) }), ' บาทต่อปี ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
       if (co.loan > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
         ' บาท ในนั้นเป็นเงินกู้จากบริษัท ' + b(co.loan) + ' บาทที่ต้องคืน']);
       else if (co.retained > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
@@ -499,7 +512,10 @@
     rows.push(tr(keep ? 'เหลือเป็นเงินของคุณ (รวมเงินที่ยังอยู่ในบริษัท)' : 'เหลือเป็นเงินของคุณ', [b(ind.wealth), b(co.wealth)], 'total'));
     var loaned = co.loan > 0.5;
     if (keep) rows.push(tr(loaned ? 'ในนั้นเป็นเงินสดถึงมือคุณปีนี้ (รวมเงินกู้จากบริษัท)' : 'ในนั้นเป็นเงินสดถึงมือคุณปีนี้', [b(ind.cash), b(co.cash)]));
-    if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
+    if (co.payType === 'mix') {
+      if (co.ownerSal > 0.5) rows.push(tr('ในนั้นเป็นเงินเดือน 40(1) ที่บริษัทจ่ายคุณ', ['–', b(co.ownerSal)]));
+      if (co.ownerFee > 0.5) rows.push(tr('ในนั้นเป็นค่าวิชาชีพ 40(6) ที่บริษัทจ่ายคุณ', ['–', b(co.ownerFee)]));
+    } else if (co.salary > 0.5) rows.push(tr('ในนั้นเป็น' + payWord(co) + 'ที่บริษัทจ่ายคุณ', ['–', b(co.salary)]));
     if (co.dividend > 0.5) rows.push(tr('ในนั้นเป็นเงินปันผล', ['–', b(co.dividend)]));
     if (loaned) rows.push(tr('หัก หนี้เงินกู้ยืมที่ต้องคืนบริษัท', ['–', neg(co.loan)]));
     if (keep) rows.push(tr(loaned ? 'ในนั้นยังอยู่ในบริษัท (รวมลูกหนี้กรรมการ ' + b(co.loan) + ' ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)' : 'ในนั้นยังเก็บไว้ในบริษัท (ยังไม่ถึงมือ ถ้าจ่ายเป็นปันผลภายหลังเสียอีก 10%)', ['–', b(co.retained - co.deferredTax)]));
@@ -507,6 +523,7 @@
   }
 
   // บรรทัดวิธีคิดใต้บรรทัดภาษี: ค่าใช้จ่ายที่ใช้คิดภาษีไม่เท่ากับเงินที่จ่ายจริง (บุคคลธรรมดาเลือกหักเหมาได้ถ้ามากกว่า)
+  function payWord(co) { return co.payType === '406' ? 'ค่าวิชาชีพ' : (co.payType === 'mix' ? 'เงินเดือนและค่าวิชาชีพ' : 'เงินเดือน'); }
   function how(text) {
     return h('tr', { class: 'how' }, h('td', { colspan: '3', text: text }));
   }
@@ -533,7 +550,7 @@
   function corpHow(co) {
     var s = 'รายได้ ' + b(co.revenue) + ' − ค่าใช้จ่ายจริง ' + b(co.expense);
     if (co.companyCost > 0.5) s += ' − ค่าทำบัญชีและสอบบัญชี ' + b(co.companyCost);
-    if (co.salary > 0.5) s += ' − ' + (co.payType === '406' ? 'ค่าวิชาชีพ' : 'เงินเดือน') + 'ที่จ่ายคุณ ' + b(co.salary);
+    if (co.salary > 0.5) s += ' − ' + payWord(co) + 'ที่จ่ายคุณ ' + b(co.salary);
     s += ' = กำไร ' + b(co.taxable) + ' → ภาษีนิติบุคคล' + (co.sme ? 'อัตรา SME' : ' 20%') + ' ' + b(co.cit);
     if (co.whtForgoneCorp > 0.5) s += ' + ภาษีหัก ณ ที่จ่ายที่ไม่ได้ขอคืน ' + b(co.whtForgoneCorp);
     return s;
@@ -630,7 +647,7 @@
     B.push(tr('หัก ค่าใช้จ่ายจริง', [neg(co.expense)]));
     B.push(tr('หัก ค่าทำบัญชีและสอบบัญชี', [neg(co.companyCost)]));
     B.push(tr('กำไรก่อนจ่ายเจ้าของ', [b(co.profitBeforeOwner)], 'sum'));
-    B.push(tr('หัก ' + (co.payType === '406' ? 'ค่าวิชาชีพที่จ่ายคุณ' : 'เงินเดือนที่จ่ายคุณ'), [neg(co.salary)]));
+    B.push(tr('หัก ' + payWord(co) + 'ที่จ่ายคุณ', [neg(co.salary)]));
     B.push(tr('กำไรสุทธิ', [b(co.profit)], 'sum'));
     B.push(tr('ภาษีเงินได้นิติบุคคล (' + (co.sme ? 'SME' : '20%') + ')', [b(co.cit)]));
     if (co.whtForgoneCorp > 0.5) B.push(tr('ภาษีถูกหักที่บริษัทไม่ได้ขอคืน', [b(co.whtForgoneCorp)]));
@@ -638,7 +655,7 @@
     B.push(tr('เงินปันผลจ่าย (' + U.pct(co.payout) + ')', [b(co.dividend)]));
     if (co.retained > 0.5) B.push(tr('เก็บไว้ในบริษัท', [b(co.retained)]));
     B.push(h('tr', { class: 'sec' }, h('th', { colspan: '2', scope: 'colgroup', text: 'คุณ (เจ้าของ)' })));
-    B = B.concat(pitRows(o.tax, co.salary > 0 && co.payType !== '406' ? ' รวมจากบริษัท' : ''));
+    B = B.concat(pitRows(o.tax, co.ownerSal > 0 ? ' รวมจากบริษัท' : ''));
     if (o.credit > 0.5) B.push(tr('หัก เครดิตภาษีเงินปันผล', [neg(o.credit)]));
     if (o.dividendTax > 0.5) B.push(tr('ภาษีเงินปันผลหัก ณ ที่จ่าย 10%', [b(o.dividendTax)]));
     if (o.whtForgone > 0.5) B.push(tr('ภาษีถูกหักที่คุณไม่ได้ขอคืน', [b(o.whtForgone)]));
@@ -678,7 +695,10 @@
     var t = T.personalTax(kept.filter(function (l) { return l.kind !== 'salary'; }), {}, 0);
     window.App.toPlan({
       profitBefore: Math.max(0, Math.round(co.profitBeforeOwner)),
-      salary: Math.min(U.roundTo(co.salary, 12000), Math.max(0, Math.round(co.profitBeforeOwner))),
+      salary: Math.min(U.roundTo(co.ownerSal, 12000), Math.max(0, Math.round(co.profitBeforeOwner))),
+      profRevenue: co.ownerFee > 0.5 ? Math.round(r.params.feeRevenue) : 0,
+      profPct: co.ownerFee > 0.5 && r.params.feeRevenue > 0 ? Math.round(co.ownerFee / r.params.feeRevenue * 1000) / 1000 : 0,
+      profCapPct: co.payType === 'mix' ? S.feeCapPct : 1, profFlat: r.params.feeFlat === 0.6 ? 0.6 : 0.3,
       sme: co.sme, whtCorp: Math.round(co.whtCorp), refundCorp: S.refundCorp, lossCarry: 0,
       otherSalary: Math.round(co.otherSalary), otherIncome: Math.round(t.inc2 + t.incOther), otherIncomeExp: Math.round(t.ded2 + t.dedOther),
       allowances: S.allowances, otherWht: 0, refundPersonal: S.refundPersonal, rent: 0, interest: 0,
