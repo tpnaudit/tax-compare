@@ -179,7 +179,9 @@
     var box = h('div', { class: 'f-num' + (cfg.small ? ' sm' : '') }, [input, h('span', { class: 'f-unit', 'aria-hidden': 'true', text: cfg.unit || 'บาท' })]);
     var range = null, ends = null;
     var hint = cfg.hint ? hintEl(hid) : null;
-    var wrap = h('div', { class: 'field' }, [h('label', { class: 'f-label', for: id, text: cfg.label }), box]);
+    var labelOf = function () { return typeof cfg.label === 'function' ? cfg.label() : cfg.label; };
+    var lab = h('label', { class: 'f-label', for: id, text: labelOf() });
+    var wrap = h('div', { class: 'field' }, [lab, box]);
     function maxOf() { return typeof cfg.max === 'function' ? cfg.max() : (cfg.max === undefined ? 1e12 : cfg.max); }
     function minOf() { return typeof cfg.min === 'function' ? cfg.min() : (cfg.min || 0); }
     // slider.grow = ปลายแถบเลื่อนปกติ ถ้าพิมพ์ตัวเลขเกินจะขยายปลายให้ (ไม่ขยายระหว่างลาก เพื่อไม่ให้ปุ่มกระโดด)
@@ -201,7 +203,7 @@
       return clamp(v, minOf(), Math.min(maxOf(), m));
     }
     if (cfg.slider) {
-      range = h('input', { type: 'range', min: '0', max: '1000', step: '1', 'aria-label': cfg.label + ' แถบเลื่อน' });
+      range = h('input', { type: 'range', min: '0', max: '1000', step: '1', 'aria-label': labelOf() + ' แถบเลื่อน' });
       ends = h('div', { class: 'ends', 'aria-hidden': 'true' }, [h('span', { text: '0' }), h('span')]);
       wrap.appendChild(range);
       wrap.appendChild(ends);
@@ -239,6 +241,7 @@
     });
     function sync() {
       if (cfg.show) wrap.hidden = !cfg.show();
+      if (typeof cfg.label === 'function') lab.textContent = labelOf();
       if (document.activeElement !== input) input.value = fmt(cfg.get());
       if (!dragging) regrow();
       paint();

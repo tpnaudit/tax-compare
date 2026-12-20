@@ -176,14 +176,14 @@
       options: [{ v: 'auto', t: 'หาจุดที่ภาษีต่ำสุด' }, { v: 'manual', t: 'กำหนดเอง' }],
       get: function () { return S.salaryMode; },
       set: function (v) {
-        if (v === 'manual' && S.salaryMode !== 'manual') S.salary = U.roundTo(T.calcCompany(S).salary, 12000);
+        if (v === 'manual' && S.salaryMode !== 'manual') { var c0 = T.calcCompany(S); S.salary = U.roundTo(c0.payType === 'mix' ? c0.ownerSal : c0.salary, 12000); }
         S.salaryMode = v;
       },
       hint: 'เงินเดือนเป็นค่าใช้จ่ายของบริษัท ช่วยลดภาษีนิติบุคคล และเป็นเงินได้ของคุณที่ต้องเสียภาษีบุคคลธรรมดา',
       change: function () { pnl.sync(); change(); }
     });
     var salF = U.moneyField({
-      label: 'เงินเดือนต่อเดือน', unit: 'บาท/เดือน', small: true, max: Infinity,
+      label: function () { return hasFee() && S.ownerPayType === 'mix' ? 'เงินเดือนงานบริหาร 40(1) ต่อเดือน' : 'เงินเดือนต่อเดือน'; }, unit: 'บาท/เดือน', small: true, max: Infinity,
       get: function () { return S.salary / 12; }, set: function (v) { S.salary = v * 12; },
       show: function () { return S.salaryMode === 'manual'; }, change: change
     });
@@ -193,7 +193,8 @@
       get: function () { return S.ownerPayType; }, set: function (v) { S.ownerPayType = v; },
       hint: function () {
         return S.ownerPayType === 'mix'
-          ? 'เงินเดือนสำหรับงานบริหาร 200,000 บาทแรกต่อปีหักค่าใช้จ่าย 50% ส่วนที่เกินจ่ายเป็นค่าวิชาชีพที่หัก 30% คุ้มกว่า ต้องมีสัญญาจ้างวิชาชีพแยกรายโปรเจกต์'
+          ? 'เงินเดือนสำหรับงานบริหาร และค่าวิชาชีพสำหรับงานวิชาชีพแยกรายโปรเจกต์ เงินเดือนจ่ายเท่าไรก็ได้ตามหน้าที่ แต่ส่วนที่หักค่าใช้จ่ายได้คือ 50% ของ 200,000 บาทแรกต่อปี (ไม่เกิน 100,000) เงินเดือนบาทที่เกินจากนั้นจึงเสียภาษีเต็ม ส่วนค่าวิชาชีพหักได้ 30% ทุกบาท ' +
+            (S.salaryMode === 'manual' ? 'โปรแกรมใช้เงินเดือนที่กรอกไว้ แล้วหาค่าวิชาชีพที่ภาษีรวมต่ำสุดภายในเพดาน' : 'โหมดหาจุดภาษีต่ำสุดจึงให้เงินเดือนประมาณ 200,000 บาทต่อปีก่อน แล้วจ่ายค่าวิชาชีพจนถึงเพดาน ถ้าเงินเดือนตามหน้าที่สูงกว่านั้น ให้เลือกกำหนดเองแล้วกรอกเงินเดือน')
           : 'ค่าวิชาชีพหักเหมาได้ตามอัตรา 40(6) ใช้ได้เมื่อคุณให้บริการวิชาชีพแก่บริษัทจริง';
       },
       show: hasFee, change: function () { pnl.sync(); change(); }

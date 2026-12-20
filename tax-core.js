@@ -305,6 +305,8 @@
       whtCorp: lineWht(moved),
       is406: p.ownerPayType === '406' && p.feeFlat > 0,
       mix: p.ownerPayType === 'mix' && p.feeFlat > 0,
+      // แบบผสม + กำหนดเอง: เงินเดือน 40(1) สำหรับงานบริหารตามที่กรอก ค่าวิชาชีพหาจุดที่ภาษีต่ำสุดภายในเพดาน
+      fixedSal: p.ownerPayType === 'mix' && p.feeFlat > 0 && p.salaryMode === 'manual' ? p.salary : null,
       feeCap: p.feeCapPct * p.feeRevenue,
       salFirst: Math.max(0, 2 * RULES.salaryDedCap - J - baseT.inc2),
       flat: p.feeFlat,
@@ -326,6 +328,7 @@
   function companyAt(c, S, detail) {
     S = clamp(S, 0, Math.max(0, c.P0));
     if (!c.mix) return companyPay(c, S, payOf(c, S, false), detail);
+    if (c.fixedSal !== null) { var fs = Math.min(c.fixedSal, S); return companyPay(c, S, { sal: fs, fee: Math.min(S - fs, c.feeCap) }, detail); }
     // ลองสามแบบ: เงินเดือนก่อนถึง 200,000 / ค่าวิชาชีพก่อน / เงินเดือนทั้งหมด (เงินได้ต่ำและไม่ขอคืนภาษีถูกหัก 3%)
     var opts = [payOf(c, S, false), payOf(c, S, true), { sal: S, fee: 0 }];
     var pay = opts[0], best = companyPay(c, S, pay, false);
@@ -436,11 +439,22 @@
     return bestS;
   }
 
+  /** แบบผสม + เงินเดือนกำหนดเอง: หาค่าวิชาชีพ (0 ถึงเพดาน) ที่ภาษีรวมต่ำสุด คืนค่าเงินที่จ่ายเจ้าของรวม */
+  function bestFee(c) {
+    var lo = Math.min(c.fixedSal, Math.max(0, c.P0)), hi = Math.min(Math.max(0, c.P0), lo + c.feeCap);
+    var bestS = lo, bestV = companyAt(c, lo, false), n = 48, i, s0, v;
+    function tryS(x) { x = clamp(x, lo, hi); v = companyAt(c, x, false); if (v < bestV - 0.005 || (v <= bestV + 0.005 && x > bestS)) { if (v < bestV) bestV = v; bestS = x; } }
+    for (i = 1; i <= n; i++) tryS(lo + (hi - lo) * i / n);
+    var span = (hi - lo) / n;
+    for (var pass = 0; pass < 2; pass++) { s0 = bestS; for (i = -12; i <= 12; i++) tryS(s0 + span * i / 12); span /= 12; }
+    return bestS;
+  }
+
   /** ทางที่ 2: ทำในนามบริษัท */
   function calcCompany(p0) {
     var p = p0 && p0._norm ? p0 : normalize(p0), c = companyContext(p);
     var auto = p.salaryMode !== 'manual';
-    var S = auto ? bestSalary(c) : p.salary;
+    var S = c.fixedSal !== null ? bestFee(c) : (auto ? bestSalary(c) : p.salary);
     var r = companyAt(c, S, true);
     r.salaryAuto = auto;
     return r;
@@ -481,7 +495,7 @@
     var q = scaleTo(p, x);
     var ind = calcIndividual(q);
     var c = companyContext(q);
-    var S = q.salaryMode === 'manual' ? clamp(q.salary, 0, Math.max(0, c.P0)) : bestSalary(c);
+    var S = c.fixedSal !== null ? bestFee(c) : (q.salaryMode === 'manual' ? clamp(q.salary, 0, Math.max(0, c.P0)) : bestSalary(c));
     var tax = companyAt(c, S, false);
     return { x: x, individual: ind.routeCost, company: tax + c.K, companyTax: tax, salary: S };
   }
