@@ -8,7 +8,13 @@
   for (var k0 in T.EXTRACT_DEFAULTS) DEF[k0] = T.EXTRACT_DEFAULTS[k0];
   DEF.planDivMethod = 'auto';
   var S = {};
-  function reset() { for (var k in DEF) S[k] = DEF[k]; }
+  // เงินเดือนและเงินก้อนที่ผู้ใช้ตั้งไว้ ตัวที่ใช้คำนวณ (S) ลดลงชั่วคราวได้เมื่อกำไรที่เหลือไม่พอ
+  // แต่ค่าที่ตั้งไว้ต้องอยู่ เพราะระหว่างพิมพ์ช่องอื่น (กำไร โบนัส ค่าเช่า) ตัวเลขที่ยังพิมพ์ไม่จบทำให้กำไรดูไม่พอ
+  var W = {};
+  function want(k, v) { W[k] = S[k] = v; }
+  function keepWant() { W.salary = S.salary; W.extract = S.extract; }
+  function fit() { S.salary = Math.min(W.salary, room()); S.extract = Math.min(W.extract, chunkRoom()); }
+  function reset() { for (var k in DEF) S[k] = DEF[k]; keepWant(); }
   reset();
 
   function planQ() { var q = {}; for (var k in S) q[k] = S[k]; q.divMethod = S.planDivMethod; return q; }
@@ -18,10 +24,21 @@
   function rateText(r) { return (Math.round(r * 10000) / 100) + '%'; }
 
   var ready = false, pnlPlan, pnlChunk, chart, queued = {};
+  /** วาดใหม่โดยให้ช่องที่กำลังพิมพ์อยู่กับที่ (ผลลัพธ์ด้านบนสูงขึ้นหรือเตี้ยลงได้ระหว่างพิมพ์) */
+  function steady(render) {
+    var el = document.activeElement;
+    if (!el || el.tagName !== 'INPUT' || !el.closest('.controls')) { render(); return; }
+    var y = el.getBoundingClientRect().top;
+    render();
+    var d = el.getBoundingClientRect().top - y, box = el.closest('.controls');
+    if (Math.abs(d) < 1) return;
+    if (box.scrollHeight > box.clientHeight + 1 && getComputedStyle(box).overflowY === 'auto') box.scrollTop += d;
+    else window.scrollBy({ top: d, behavior: 'instant' });
+  }
   function schedule(which) {
     if (queued[which]) return;
     queued[which] = true;
-    requestAnimationFrame(function () { queued[which] = false; (which === 'plan' ? renderPlan : renderChunk)(); });
+    requestAnimationFrame(function () { queued[which] = false; steady(which === 'plan' ? renderPlan : renderChunk); });
   }
   function changePlan() { if (window.Jobs) window.Jobs.touch(); schedule('plan'); }
   function changeChunk() { if (window.Jobs) window.Jobs.touch(); schedule('chunk'); }
@@ -43,10 +60,12 @@
   function fSalary(change, label) {
     return U.moneyField({
       label: label, unit: 'บาท/เดือน',
-      get: function () { return S.salary / 12; }, set: function (v) { S.salary = Math.min(v * 12, room()); },
+      get: function () { return S.salary / 12; }, set: function (v) { want('salary', Math.min(v * 12, room())); },
       max: function () { return room() / 12; },
       slider: { max: function () { return room() / 12; }, curve: 1, round: function (v) { return U.roundTo(v, 1000); } },
-      hint: function () { return 'เท่ากับ ' + b(S.salary) + ' บาทต่อปี'; }, change: change
+      hint: function () {
+        return 'เท่ากับ ' + b(S.salary) + ' บาทต่อปี' + (W.salary - S.salary > 0.5 ? ' (ตั้งไว้ ' + b(W.salary / 12) + ' ต่อเดือน แต่กำไรที่เหลือจ่ายได้เท่านี้)' : '');
+      }, change: change
     });
   }
   function fSme(change) {
@@ -181,7 +200,7 @@
   function renderPlan() {
     if (!ready) return;
     var R = room();
-    if (S.salary > R) S.salary = R;
+    fit();
     pnlPlan.sync();
     var q = planQ();
     var bm = bestOf(q), bst = bm.val, base = bm.base;
@@ -214,7 +233,7 @@
     if (save > 50) {
       act = h('div', { class: 'v-act' }, [
         h('span', {}, ['ถ้าปรับเงินเดือนเป็น ', h('b', { text: b(bst.salary / 12) }), ' บาทต่อเดือน ภาษีรวมลดลง ', h('b', { text: b(save) }), ' บาทต่อปี']),
-        h('button', { type: 'button', class: 'btn', text: 'ใช้เงินเดือนนี้', onclick: function () { S.salary = bst.salary; changePlan(); window.App.say('plan', 'ปรับเงินเดือนเป็น ' + b(bst.salary / 12) + ' บาทต่อเดือนแล้ว'); } })
+        h('button', { type: 'button', class: 'btn', text: 'ใช้เงินเดือนนี้', onclick: function () { want('salary', bst.salary); changePlan(); window.App.say('plan', 'ปรับเงินเดือนเป็น ' + b(bst.salary / 12) + ' บาทต่อเดือนแล้ว'); } })
       ]);
     } else {
       act = h('div', { class: 'v-act' }, [h('span', { class: 'tag good', text: 'จุดที่ภาษีรวมต่ำสุดแล้ว' }), h('span', { text: 'ปรับเงินเดือนไปทางไหนก็เสียภาษีรวมมากขึ้นหรือเท่าเดิม' })]);
@@ -296,7 +315,7 @@
         dots: [{ y: cur.corpCost, color: COL.co }, { y: own(cur), color: COL.own }, { y: tot(cur), color: COL.total }]
       },
       snap: 1000, keyStep: 1000, bigStep: 10000,
-      onSet: function (x) { S.salary = Math.min(x * 12, R); changePlan(); },
+      onSet: function (x) { want('salary', Math.min(x * 12, R)); changePlan(); },
       tooltip: function (x) {
         var r = T.ownerPlan(q, Math.min(x * 12, R)), aa = attr(r, base), side = aa.own + aa.div;
         var how = r.dividend > 0.5 ? (r.divMethodUsed === 'include' ? 'ปันผลรวมคำนวณ' : 'ปันผลจบที่ 10% = ' + b(aa.div)) : '';
@@ -450,9 +469,11 @@
   function buildChunkControls() {
     var fExtract = U.moneyField({
       label: 'เงินก้อนที่จะเอาออกเพิ่ม', max: function () { return chunkRoom(); },
-      get: function () { return S.extract; }, set: function (v) { S.extract = v; },
+      get: function () { return S.extract; }, set: function (v) { want('extract', v); },
       slider: { max: function () { return chunkRoom(); }, curve: 1, round: function (v) { return U.roundTo(v, 10000); } },
-      hint: 'วัดที่กำไรก่อนภาษีของบริษัท เทียบกับตอนนี้ที่เงินก้อนนี้ยังค้างอยู่ในบริษัท', change: changeChunk
+      hint: function () {
+        return (W.extract - S.extract > 0.5 ? 'ตั้งไว้ ' + b(W.extract) + ' บาท แต่กำไรที่เหลือเอาออกได้เท่านี้ · ' : '') + 'วัดที่กำไรก่อนภาษีของบริษัท เทียบกับตอนนี้ที่เงินก้อนนี้ยังค้างอยู่ในบริษัท';
+      }, change: changeChunk
     });
     var fExDiv = U.segField({
       label: 'ภาษีเงินปันผลที่รับอยู่แล้ว', options: [{ v: 'final', t: 'จบที่ 10%' }, { v: 'include', t: 'รวมคำนวณ' }],
@@ -492,8 +513,7 @@
 
   function renderChunk() {
     if (!ready) return;
-    if (S.salary > room()) S.salary = room();
-    if (S.extract > chunkRoom()) S.extract = chunkRoom();
+    fit();
     pnlChunk.sync();
     var x = T.extractCompare(S);
     chunkVerdict(x);
@@ -691,13 +711,14 @@
     ready = true;
   }
   /** รับตัวเลขจากแท็บ 1 */
-  function setFrom(o) { for (var k in o) if (o[k] !== undefined) S[k] = o[k]; if (window.Jobs) window.Jobs.touch(); }
-  function getState() { return JSON.parse(JSON.stringify(S)); }
+  function setFrom(o) { for (var k in o) if (o[k] !== undefined) S[k] = o[k]; if (o.salary !== undefined) W.salary = S.salary; if (o.extract !== undefined) W.extract = S.extract; if (window.Jobs) window.Jobs.touch(); }
+  function getState() { var o = JSON.parse(JSON.stringify(S)); o.salary = W.salary; o.extract = W.extract; return o; }
   /** ยังไม่ได้ใช้แท็บ 2–3 (ค่ายังเป็นค่าเริ่มต้นทั้งหมด) */
   function isDefault() { for (var k in DEF) if (S[k] !== DEF[k]) return false; return true; }
   function setState(o) {
     reset();
     if (o) for (var k in DEF) if (o[k] !== undefined) S[k] = o[k];
+    keepWant();
     if (ready) { pnlPlan.sync(); pnlChunk.sync(); }
   }
 
