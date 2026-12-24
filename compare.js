@@ -368,13 +368,25 @@
       act = h('div', { class: 'v-act' }, [h('span', {}, line),
         h('button', { type: 'button', class: 'btn ghost', text: 'วางแผนเงินเดือนและปันผลต่อ', onclick: toPlan })]);
     }
+    var act2 = null, cp = co.creditPlan;
+    if (act && cp && cp.reached) {
+      var d = cp.r.routeCost - co.routeCost;
+      var t2 = cp.same
+        ? ['แผนนี้เหลือกำไรให้บริษัทพอใช้ภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาทหมดแล้ว ไม่ต้องขอคืน']
+        : ['แผนใช้เครดิตพอดี: จ่าย' + payWord(cp.r) + 'คุณ ', h('b', { text: b(U.roundTo(cp.salary / 12, 100)) }), ' บาทต่อเดือน บริษัทเหลือกำไร ' + b(cp.keep) + ' บาท เสียภาษีนิติเท่าภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาท ไม่ต้องขอคืน · ต้นทุนรวม' +
+          (Math.abs(d) < 0.5 ? 'เท่าแผนนี้' : (d > 0 ? 'มากกว่าแผนนี้ ' + b(d) : 'น้อยกว่าแผนนี้ ' + b(-d)) + ' บาท')];
+      var canUse = !cp.same && co.payType === '401';
+      act2 = h('div', { class: 'v-act' }, [h('span', {}, t2), canUse ? h('button', { type: 'button', class: 'btn ghost', text: 'ใช้แผนนี้', onclick: function () {
+        S.salaryMode = 'manual'; S.salary = Math.round(cp.salary); change(); window.App.say('compare', 'ตั้งเงินเดือนเป็น ' + b(cp.salary / 12) + ' บาทต่อเดือน ใช้เครดิตภาษีพอดี');
+      } }) : null]);
+    }
     var ctx = [rw + ' ', h('b', { text: b(P.revenue) }), ' บาทต่อปี · ค่าใช้จ่ายจริงของส่วนนี้ ' + b(co.expense) + ' บาท'];
     if (P.keptIncome > 0) ctx.push(' · รายได้ที่คงไว้ในชื่อคุณ ' + b(P.keptIncome) + ' บาท');
     U.fill($('c-verdict'), [
       h('p', { class: 'v-ctx' }, ctx),
       h('p', { class: 'v-main' }, [m.c ? key(m.c) : null, U.chunks(m.parts)]),
       h('p', { class: 'v-sub' }, sub),
-      act
+      act, act2
     ]);
     U.keepUnits($('c-verdict'));
     window.App.bar('compare', m.t);
@@ -610,6 +622,7 @@
     if (ind.whtForgone > 0.5) out.push('ทางบุคคลธรรมดาถูกหักภาษีไว้เกินภาษีจริง ' + b(ind.whtForgone) + ' บาท ถ้าขอคืน ต้นทุนส่วนนี้จะหายไป');
     else if (ind.refundable > 0.5) out.push('ทางบุคคลธรรมดาถูกหักภาษีไว้เกินภาษีจริง ' + b(ind.refundable) + ' บาท ขอคืนได้ตอนยื่นแบบ');
     if (co.whtForgoneCorp > 0.5) out.push('บริษัทถูกหักภาษี ณ ที่จ่าย ' + b(co.whtCorp) + ' บาท มากกว่าภาษีที่ต้องเสีย ส่วนที่เกิน ' + b(co.whtForgoneCorp) + ' บาท เสียไปเปล่า ๆ เพราะไม่ขอคืน');
+    if (co.creditPlan && co.creditPlan.reached) out.push('บริษัทไม่ขอคืนภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาท จึงควรเหลือกำไรสุทธิอย่างน้อย ' + b(co.creditPlan.keep) + ' บาท ให้ภาษีนิติบุคคลเท่าภาษีที่ถูกหักพอดี จ่ายคุณเกินกว่านั้นบริษัทไม่ได้ลดภาษีแล้ว และไม่ต้องขอคืนซึ่งมักถูกเรียกตรวจ');
     else if (co.whtCorp > co.cit + 0.5) out.push('บริษัทถูกหักภาษีไว้เกินภาษีจริง ' + b(co.whtCorp - co.cit) + ' บาท ตั้งไว้ว่าขอคืน ซึ่งมักถูกเรียกตรวจและได้คืนช้า');
     if (r.vat) out.push('รายได้เกิน 1.8 ล้านบาทต่อปี ต้องจดทะเบียนภาษีมูลค่าเพิ่มทั้งทางบุคคลธรรมดาและบริษัท เครื่องมือนี้ยังไม่ได้รวม VAT');
     U.fill($('c-notes'), out.map(function (t2) { return h('li', {}, U.phrase(t2)); }));
