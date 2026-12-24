@@ -7,6 +7,8 @@
   var DEF = {};
   for (var k0 in T.EXTRACT_DEFAULTS) DEF[k0] = T.EXTRACT_DEFAULTS[k0];
   DEF.planDivMethod = 'auto';
+  // เงินที่กรรมการให้บริษัทกู้ได้จริง × อัตราดอกเบี้ย = ดอกเบี้ยสูงสุดที่เอาออกได้ (intCap)
+  DEF.lendAmt = 2000000; DEF.lendRate = 0.05;
   var S = {};
   // เงินเดือนและเงินก้อนที่ผู้ใช้ตั้งไว้ ตัวที่ใช้คำนวณ (S) ลดลงชั่วคราวได้เมื่อกำไรที่เหลือไม่พอ
   // แต่ค่าที่ตั้งไว้ต้องอยู่ เพราะระหว่างพิมพ์ช่องอื่น (กำไร โบนัส ค่าเช่า) ตัวเลขที่ยังพิมพ์ไม่จบทำให้กำไรดูไม่พอ
@@ -107,8 +109,23 @@
       show: function () { return on('useRent'); }, change: change
     });
   }
-  function fIntCap(change) {
-    return money('ดอกเบี้ยสูงสุดที่สมเหตุสมผลต่อปี', 'intCap', change, { hint: 'ตามยอดเงินที่กรรมการให้บริษัทกู้ได้จริง คูณอัตราดอกเบี้ยตลาด', show: function () { return on('useInt'); } });
+  function capOfLend() { S.intCap = S.lendAmt * S.lendRate; }
+  function fLendAmt(change) {
+    return U.moneyField({
+      label: 'เงินที่กรรมการให้บริษัทกู้ได้', small: true, max: Infinity,
+      get: function () { return S.lendAmt; }, set: function (v) { S.lendAmt = v; capOfLend(); },
+      hint: 'เงินของกรรมการที่มีอยู่จริงและบริษัทต้องใช้จริง โอนผ่านบัญชีธนาคาร มีสัญญากู้',
+      show: function () { return on('useInt'); }, change: change
+    });
+  }
+  function fLendRate(change) {
+    return U.moneyField({
+      label: 'อัตราดอกเบี้ยที่บริษัทจ่าย', unit: '% ต่อปี', small: true, min: 0, max: 100,
+      get: function () { return S.lendRate * 100; }, set: function (v) { S.lendRate = v / 100; capOfLend(); },
+      fmt: function (v) { return (Math.round(v * 100) / 100).toString(); },
+      hint: function () { return 'ไม่ควรสูงกว่าที่ธนาคารคิดกับบริษัท ส่วนที่สูงเกินอาจถูกตัดเป็นรายจ่ายต้องห้าม · ดอกเบี้ยสูงสุดที่เอาออกได้ ' + b(S.intCap) + ' บาทต่อปี'; },
+      show: function () { return on('useInt'); }, change: change
+    });
   }
   function fUse(key, label, hint, change) {
     return U.checkField({ label: label, hint: hint, get: function () { return on(key); }, set: function (v) { S[key] = v; }, change: change });
@@ -192,7 +209,7 @@
       ] },
       { group: 'โบนัสค้างจ่าย', items: [fBonusA, fBonusP] },
       fProf(changePlan, false),
-      { group: 'ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายให้เจ้าของ', items: [fRent(changePlan), fRentCap(changePlan), fInt(changePlan), fIntMethod(changePlan)], show: function () { return on('useRent') || on('useInt'); } },
+      { group: 'ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายให้เจ้าของ', items: [fRent(changePlan), fRentCap(changePlan), fInt(changePlan), fLendAmt(changePlan), fLendRate(changePlan), fIntMethod(changePlan)], show: function () { return on('useRent') || on('useInt'); } },
       { group: 'บริษัท', items: [fSme(changePlan), money('ภาษีที่บริษัทถูกหัก ณ ที่จ่ายทั้งปี', 'whtCorp', changePlan, { hint: 'ตามหนังสือรับรองการหักภาษีที่ลูกค้าให้มา' }), fRefCorp(changePlan), money('ขาดทุนสะสมยกมา', 'lossCarry', changePlan)] },
       { group: 'เจ้าของ', items: [money('ค่าลดหย่อนรวมของเจ้าของ', 'allowances', changePlan, { hint: 'ส่วนตัว 60,000 บาท บวกประกัน กองทุน บุตร และพ่อแม่' }), money('เงินเดือนจากที่อื่นต่อปี', 'otherSalary', changePlan), fDiv] },
       { details: 'ช่องทางอื่นและตั้งค่าเพิ่มเติม', items: [
@@ -445,7 +462,7 @@
     }
     if (a.retained > 0.5 && a.loan < 0.5) out.push('เงินที่เก็บไว้ในบริษัท ' + b(a.retained) + ' บาท ยังไม่ได้เสียภาษีเงินปันผล ถ้าจ่ายภายหลังจะเสียอีกประมาณ ' + b(a.retained * S.divWht) + ' บาท');
     if (E('rent') > E('rentCap')) out.push('ค่าเช่า ' + b(S.rent) + ' บาท เกินค่าเช่าตลาดที่กรอกไว้ ' + b(S.rentCap) + ' บาท ส่วนที่เกินอาจถูกตัดเป็นรายจ่ายต้องห้าม');
-    if (E('interest') > E('intCap')) out.push('ดอกเบี้ย ' + b(S.interest) + ' บาท เกินดอกเบี้ยที่สมเหตุสมผลที่กรอกไว้ ' + b(S.intCap) + ' บาท');
+    if (E('interest') > E('intCap')) out.push('ดอกเบี้ย ' + b(S.interest) + ' บาท เกินยอดเงินกู้ ' + b(S.lendAmt) + ' บาท คูณอัตราดอกเบี้ย ' + rateText(S.lendRate) + ' = ' + b(S.intCap) + ' บาท');
     out.push('เงินเดือนกรรมการต้องสมควรกับหน้าที่งาน มีมติหรือสัญญาจ้าง และหักภาษี ณ ที่จ่ายนำส่ง ภ.ง.ด.1 ทุกเดือน');
     U.fill($('o-notes'), out.map(function (t) { return h('li', {}, U.phrase(t)); }));
   }
@@ -487,12 +504,12 @@
     salary: 'ต้องสมควรกับหน้าที่งาน มีมติหรือสัญญาจ้าง และหักภาษีนำส่ง ภ.ง.ด.1',
     bonusAcc: 'บริษัทหักรายจ่ายปีนี้ เงินและภาษีบุคคลธรรมดาเลื่อนไปปีหน้า (ภาษีประมาณจากเงินได้ปีนี้) ต้องมีมติหรือหลักเกณฑ์ก่อนสิ้นรอบบัญชี จำนวนแน่นอน และจ่ายจริงภายหลัง',
     rent: 'ต้องมีสัญญาเช่า บริษัทใช้พื้นที่จริง และราคาไม่เกินราคาตลาด',
-    interest: 'ต้องมีเงินกู้จริงและสัญญากู้',
+    interest: 'ต้องมีเงินกู้จริงและสัญญากู้ ดอกเบี้ยเอาออกได้ไม่เกินยอดเงินกู้คูณอัตราดอกเบี้ย',
     divFinal: 'ต้องมีกำไรสะสม กันสำรองตามกฎหมาย และมีมติจ่ายปันผล',
     divCredit: 'เลือกรวมคำนวณแล้วต้องรวมเงินปันผลทุกบริษัท และเครดิตได้เฉพาะกำไรที่บริษัทเสียภาษีจริง'
   };
   var SHORT = { mix: 'แบบผสม', fee: 'ค่าวิชาชีพ', salary: 'เงินเดือน', bonusAcc: 'โบนัสค้างจ่าย', rent: 'ค่าเช่า', interest: 'ดอกเบี้ย', divFinal: 'ปันผล จบ 10%', divCredit: 'ปันผล รวมคำนวณ' };
-  var OVER = { rent: 'เกินค่าเช่าตลาดที่กรอกไว้ ', interest: 'เกินดอกเบี้ยที่สมเหตุสมผลที่กรอกไว้ ', fee: 'เกินค่าวิชาชีพสูงสุดที่กรอกไว้ ' };
+  var OVER = { rent: 'เกินค่าเช่าตลาดที่กรอกไว้ ', interest: 'เกินยอดเงินกู้คูณอัตราดอกเบี้ยที่กรอกไว้ ', fee: 'เกินค่าวิชาชีพสูงสุดที่กรอกไว้ ' };
 
   function buildChunkControls() {
     var fExtract = U.moneyField({
@@ -516,7 +533,7 @@
         fUse('useRent', 'ค่าเช่า', 'เจ้าของมีทรัพย์สินให้บริษัทเช่าจริง เช่น รถ อาคาร ที่ดิน', changeChunk),
         fRentCap(changeChunk),
         fUse('useInt', 'ดอกเบี้ยเงินกู้กรรมการ', 'กรรมการมีเงินให้บริษัทกู้จริง ถ้าไม่มีเงินให้กู้ ให้ติ๊กออก', changeChunk),
-        fIntCap(changeChunk),
+        fLendAmt(changeChunk), fLendRate(changeChunk),
         fUse('useDiv', 'เงินปันผล', null, changeChunk)
       ] },
       fProfit(changeChunk),
@@ -760,6 +777,8 @@
   function setState(o) {
     reset();
     if (o) for (var k in DEF) if (o[k] !== undefined) S[k] = o[k];
+    // งานที่บันทึกก่อนมีช่องยอดเงินกู้: คิดยอดเงินกู้ย้อนจากเพดานดอกเบี้ยเดิม
+    if (o && o.lendAmt === undefined && o.intCap !== undefined) S.lendAmt = S.lendRate > 0 ? S.intCap / S.lendRate : 0;
     keepWant();
     if (ready) { pnlPlan.sync(); pnlChunk.sync(); }
   }
