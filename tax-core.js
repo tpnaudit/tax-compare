@@ -584,7 +584,11 @@
     profRevenue: 0,          // รายได้ของโปรเจกต์ที่เจ้าของทำงานวิชาชีพ (ต่อปี)
     profPct: 0,              // % ที่จ่ายเป็นค่าวิชาชีพอยู่ตอนนี้
     profCapPct: 0.5,         // % สูงสุดที่สมเหตุสมผล (เพดานของแท็บ 3)
-    profFlat: 0.3            // หักค่าใช้จ่ายเหมา 30% (ประกอบโรคศิลปะ 60%)
+    profFlat: 0.3,           // หักค่าใช้จ่ายเหมา 30% (ประกอบโรคศิลปะ 60%)
+    // ช่องทางที่ใช้ได้จริง (ติ๊กออก = ไม่มีช่องทางนี้ เช่น กรรมการไม่มีเงินให้บริษัทกู้) ช่องที่ปิดนับเป็น 0 แต่ตัวเลขที่กรอกไว้ยังเก็บอยู่
+    useSalary: true,         // เพิ่มเงินเดือน / โบนัส (แท็บ 3)
+    useBonus: true, useFee: true, useRent: true, useInt: true,
+    useDiv: true             // เอาออกเป็นเงินปันผล (แท็บ 3)
   };
 
   function normalizeExtract(q) {
@@ -601,6 +605,11 @@
     o.profRevenue = Math.max(0, num(o.profRevenue));
     o.profPct = clamp(num(o.profPct), 0, 1);
     o.profCapPct = clamp(num(o.profCapPct, 0.5), 0, 1);
+    ['useSalary', 'useBonus', 'useFee', 'useRent', 'useInt', 'useDiv'].forEach(function (key) { o[key] = o[key] !== false; });
+    if (!o.useRent) { o.rent = 0; o.rentCap = 0; }
+    if (!o.useInt) { o.interest = 0; o.intCap = 0; }
+    if (!o.useFee) o.profRevenue = 0;
+    if (!o.useBonus) o.bonusAccrue = 0;
     o.profFlat = num(o.profFlat) === 0.6 ? 0.6 : 0.3;
     o.fee = o.profRevenue * o.profPct;
     o.feeCap = Math.max(o.fee, o.profRevenue * o.profCapPct);
@@ -685,11 +694,13 @@
     }
     function tryOne(sp, T, r, i) {
       var s = sp.salary;
+      if (!q.useSalary && s > 0.5) return;
       var add = { salary: s, fee: sp.fee, rent: r, interest: i };
       var m = extractScenario(q, add, q.dividend, incDivCur, incInt);
       var d = Math.max(0, m.afterTax - base0.afterTax);
       [0, 1].forEach(function (incDiv) {
-        if (d < 0.5 && incDiv !== incDivCur) return;
+        if ((d < 0.5 || !q.useDiv) && incDiv !== incDivCur) return;
+        if (!q.useDiv) d = 0;
         var R = d < 0.5 ? m : extractScenario(q, add, q.dividend + d, incDiv, incInt);
         var gain = (R.cash + R.due) - (current.cash + current.due);
         if (!best || gain > best.gain + 1e-6) best = { gain: gain, r: R, parts: { salary: s, fee: sp.fee, pay: T, rent: r, interest: i, dividend: d, divMethod: d < 0.5 ? null : (incDiv ? 'include' : 'final') } };
@@ -706,6 +717,7 @@
     var step = Math.max(1000, Math.ceil(X / 300 / 1000) * 1000);
     for (var s = 0; s < X; s += step) at(s);
     at(X);
+    if (feeRoom > 0.5) at(Math.min(X, feeRoom));
     var c = best.parts.pay, fine = Math.max(100, Math.round(step / 20));
     for (var s2 = Math.max(0, c - step); s2 <= Math.min(X, c + step); s2 += fine) at(s2);
     return best;
@@ -732,13 +744,13 @@
     var mix = bestMix(q, X, incDivCur, incInt, current);
     var methods = [
       { id: 'mix', r: mix.r, feasible: true, parts: mix.parts },
-      { id: 'salary', r: bySalary, feasible: true },
-      { id: 'bonusAcc', r: byBonus, feasible: true },
+      { id: 'salary', r: bySalary, feasible: true, hidden: !q.useSalary },
+      { id: 'bonusAcc', r: byBonus, feasible: true, hidden: !q.useBonus },
       { id: 'fee', r: byFee, feasible: q.fee + X <= q.feeCap + 0.5, hidden: !(q.profRevenue > 0) },
-      { id: 'rent', r: byRent, feasible: byRent.rent <= q.rentCap },
-      { id: 'interest', r: byInterest, feasible: byInterest.interest <= q.intCap },
-      { id: 'divFinal', r: byDivFinal, feasible: true },
-      { id: 'divCredit', r: byDivCredit, feasible: true }
+      { id: 'rent', r: byRent, feasible: byRent.rent <= q.rentCap, hidden: !q.useRent },
+      { id: 'interest', r: byInterest, feasible: byInterest.interest <= q.intCap, hidden: !q.useInt },
+      { id: 'divFinal', r: byDivFinal, feasible: true, hidden: !q.useDiv },
+      { id: 'divCredit', r: byDivCredit, feasible: true, hidden: !q.useDiv }
     ];
     methods = methods.filter(function (m) { return !m.hidden; });
     methods.forEach(function (m) {

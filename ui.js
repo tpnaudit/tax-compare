@@ -229,7 +229,8 @@
     input.addEventListener('focus', function () { input.select(); });
     input.addEventListener('input', function () {
       var v = parseNum(input.value);
-      if (v === null) return;
+      // ลบจนช่องว่าง = 0 (ไม่อย่างนั้นโปรแกรมยังใช้ตัวเลขเดิมทั้งที่ช่องว่างแล้ว)
+      if (v === null) { if (input.value.trim() !== '') return; v = minOf(); }
       cfg.set(clamp(v, minOf(), maxOf()));
       regrow(true);
       paint();

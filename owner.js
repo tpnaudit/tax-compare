@@ -18,9 +18,13 @@
   reset();
 
   function planQ() { var q = {}; for (var k in S) q[k] = S[k]; q.divMethod = S.planDivMethod; return q; }
-  function fee() { return S.profRevenue * S.profPct; }
-  function room() { return Math.max(0, S.profitBefore - S.rent - S.interest - S.bonusAccrue - fee()); }
-  function chunkRoom() { return Math.max(0, S.profitBefore - S.salary - S.rent - S.interest - S.bonusAccrue - fee()); }
+  /** ค่าที่ใช้คำนวณจริง: ช่องทางที่ติ๊กออกนับเป็น 0 (ตัวเลขที่กรอกไว้ยังเก็บอยู่ ติ๊กกลับมาก็ได้คืน) */
+  var GATE = { rent: 'useRent', rentCap: 'useRent', interest: 'useInt', intCap: 'useInt', bonusAccrue: 'useBonus', profRevenue: 'useFee' };
+  function E(k) { return GATE[k] && S[GATE[k]] === false ? 0 : S[k]; }
+  function on(k) { return S[k] !== false; }
+  function fee() { return E('profRevenue') * S.profPct; }
+  function room() { return Math.max(0, S.profitBefore - E('rent') - E('interest') - E('bonusAccrue') - fee()); }
+  function chunkRoom() { return Math.max(0, S.profitBefore - S.salary - E('rent') - E('interest') - E('bonusAccrue') - fee()); }
   function rateText(r) { return (Math.round(r * 10000) / 100) + '%'; }
 
   var ready = false, pnlPlan, pnlChunk, chart, queued = {};
@@ -60,11 +64,13 @@
   function fSalary(change, label) {
     return U.moneyField({
       label: label, unit: 'บาท/เดือน',
-      get: function () { return S.salary / 12; }, set: function (v) { want('salary', Math.min(v * 12, room())); },
-      max: function () { return room() / 12; },
+      get: function () { return W.salary / 12; }, set: function (v) { want('salary', v * 12); fit(); },
+      max: Infinity,
       slider: { max: function () { return room() / 12; }, curve: 1, round: function (v) { return U.roundTo(v, 1000); } },
       hint: function () {
-        return 'เท่ากับ ' + b(S.salary) + ' บาทต่อปี' + (W.salary - S.salary > 0.5 ? ' (ตั้งไว้ ' + b(W.salary / 12) + ' ต่อเดือน แต่กำไรที่เหลือจ่ายได้เท่านี้)' : '');
+        return W.salary - S.salary > 0.5
+          ? 'กำไรที่เหลือจ่ายได้ไม่ถึง ตอนนี้คิดที่ ' + b(S.salary / 12) + ' บาทต่อเดือน (' + b(S.salary) + ' ต่อปี) ถ้าเพิ่มกำไรหรือลดรายการอื่น จะกลับไปใช้ตัวเลขที่ตั้งไว้'
+          : 'เท่ากับ ' + b(S.salary) + ' บาทต่อปี';
       }, change: change
     });
   }
@@ -91,8 +97,22 @@
   function capHint(key, cap, base) {
     return function () { return S[key] > S[cap] ? 'เกินเพดานที่กรอกไว้ ' + b(S[cap]) + ' บาท' : base; };
   }
-  function fRent(change) { return money('ค่าเช่าที่บริษัทจ่ายให้เจ้าของต่อปี', 'rent', change, { hint: capHint('rent', 'rentCap', 'ต้องมีสัญญาเช่า และบริษัทใช้พื้นที่จริงในราคาตลาด') }); }
-  function fInt(change) { return money('ดอกเบี้ยเงินกู้กรรมการที่บริษัทจ่ายต่อปี', 'interest', change, { hint: capHint('interest', 'intCap', 'ต้องมีเงินกู้จริงและสัญญากู้') }); }
+  function fRent(change) { return money('ค่าเช่าที่บริษัทจ่ายให้เจ้าของต่อปี', 'rent', change, { hint: capHint('rent', 'rentCap', 'ต้องมีสัญญาเช่า และบริษัทใช้ทรัพย์สินจริงในราคาตลาด'), show: function () { return on('useRent'); } }); }
+  function fInt(change) { return money('ดอกเบี้ยเงินกู้กรรมการที่บริษัทจ่ายต่อปี', 'interest', change, { hint: capHint('interest', 'intCap', 'ต้องมีเงินกู้จริงและสัญญากู้'), show: function () { return on('useInt'); } }); }
+  function fRentCap(change) {
+    return U.moneyField({
+      label: 'ค่าเช่าตลาดสูงสุดที่ให้เช่าได้ ต่อเดือน', unit: 'บาท/เดือน', small: true, max: Infinity,
+      get: function () { return S.rentCap / 12; }, set: function (v) { S.rentCap = v * 12; },
+      hint: function () { return 'รวมทุกอย่างที่ให้บริษัทเช่าได้จริง เช่น รถ 36,000 บาทต่อเดือน · เท่ากับ ' + b(S.rentCap) + ' บาทต่อปี'; },
+      show: function () { return on('useRent'); }, change: change
+    });
+  }
+  function fIntCap(change) {
+    return money('ดอกเบี้ยสูงสุดที่สมเหตุสมผลต่อปี', 'intCap', change, { hint: 'ตามยอดเงินที่กรรมการให้บริษัทกู้ได้จริง คูณอัตราดอกเบี้ยตลาด', show: function () { return on('useInt'); } });
+  }
+  function fUse(key, label, hint, change) {
+    return U.checkField({ label: label, hint: hint, get: function () { return on(key); }, set: function (v) { S[key] = v; }, change: change });
+  }
   function fProf(change, withCap) {
     var items = [
       U.segField({
@@ -114,12 +134,13 @@
       valueText: function () { return U.pct(S.profCapPct) + ' = ' + b(S.profRevenue * S.profCapPct) + ' บาท'; },
       hint: 'เพดานของทางค่าวิชาชีพและแบบผสม', show: function () { return S.profRevenue > 0; }, change: change
     }));
-    return { group: 'ค่าวิชาชีพ 40(6) ที่บริษัทจ่ายเจ้าของ', items: items };
+    return { group: 'ค่าวิชาชีพ 40(6) ที่บริษัทจ่ายเจ้าของ', items: items, show: function () { return on('useFee'); } };
   }
   function fIntMethod(change) {
     return U.segField({
       label: 'ภาษีดอกเบี้ย', options: [{ v: 'final', t: 'จบที่ 15%' }, { v: 'include', t: 'รวมคำนวณ' }],
-      get: function () { return S.intMethod; }, set: function (v) { S.intMethod = v; }, change: change
+      get: function () { return S.intMethod; }, set: function (v) { S.intMethod = v; }, change: change,
+      show: function () { return on('useInt'); }
     });
   }
 
@@ -147,6 +168,7 @@
       show: function () { return S.payout < 0.995 && S.dirLoan; }, change: changePlan
     });
     var fBonusA = money('ตั้งโบนัสค้างจ่ายปีนี้ (จ่ายปีหน้า)', 'bonusAccrue', changePlan, {
+      show: function () { return on('useBonus'); },
       hint: 'บริษัทหักเป็นรายจ่ายปีนี้ เจ้าของเสียภาษีปีที่ได้รับเงินจริง (ปีหน้า) ต้องมีมติหรือหลักเกณฑ์ก่อนสิ้นรอบบัญชี จำนวนแน่นอน และจ่ายจริงภายหลัง โบนัสที่จัดสรรจากกำไรในฐานะผู้ถือหุ้นอาจหักเป็นรายจ่ายไม่ได้'
     });
     var fBonusP = money('โบนัสของปีก่อนที่ได้รับปีนี้', 'bonusPrior', changePlan, {
@@ -162,12 +184,18 @@
       fProfit(changePlan),
       fSalary(changePlan, 'เงินเดือนเจ้าของ ต่อเดือน'),
       fPayout, fLoan, fRate,
+      { group: 'ช่องทางที่ใช้ได้', items: [
+        fUse('useBonus', 'โบนัสค้างจ่าย', null, changePlan),
+        fUse('useFee', 'ค่าวิชาชีพ 40(6)', 'เจ้าของมีใบอนุญาตและทำงานวิชาชีพให้โปรเจกต์ของบริษัท', changePlan),
+        fUse('useRent', 'ค่าเช่า', 'เจ้าของมีทรัพย์สินให้บริษัทเช่าจริง เช่น รถ อาคาร ที่ดิน', changePlan),
+        fUse('useInt', 'ดอกเบี้ยเงินกู้กรรมการ', 'เจ้าของมีเงินให้บริษัทกู้จริง', changePlan)
+      ] },
       { group: 'โบนัสค้างจ่าย', items: [fBonusA, fBonusP] },
       fProf(changePlan, false),
+      { group: 'ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายให้เจ้าของ', items: [fRent(changePlan), fRentCap(changePlan), fInt(changePlan), fIntMethod(changePlan)], show: function () { return on('useRent') || on('useInt'); } },
       { group: 'บริษัท', items: [fSme(changePlan), money('ภาษีที่บริษัทถูกหัก ณ ที่จ่ายทั้งปี', 'whtCorp', changePlan, { hint: 'ตามหนังสือรับรองการหักภาษีที่ลูกค้าให้มา' }), fRefCorp(changePlan), money('ขาดทุนสะสมยกมา', 'lossCarry', changePlan)] },
       { group: 'เจ้าของ', items: [money('ค่าลดหย่อนรวมของเจ้าของ', 'allowances', changePlan, { hint: 'ส่วนตัว 60,000 บาท บวกประกัน กองทุน บุตร และพ่อแม่' }), money('เงินเดือนจากที่อื่นต่อปี', 'otherSalary', changePlan), fDiv] },
       { details: 'ช่องทางอื่นและตั้งค่าเพิ่มเติม', items: [
-        { group: 'ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายให้เจ้าของ', items: [fRent(changePlan), fInt(changePlan), fIntMethod(changePlan)] },
         { group: 'เงินได้อื่นของเจ้าของ', items: [money('เงินได้อื่นต่อปี', 'otherIncome', changePlan, { hint: 'เช่น ค่าเช่าจากผู้อื่น งานเสริม' }), money('ค่าใช้จ่ายของเงินได้อื่น', 'otherIncomeExp', changePlan), money('ภาษีที่ถูกหัก ณ ที่จ่ายจากที่อื่น', 'otherWht', changePlan), fRefP(changePlan)] }
       ] }
     ], [h('button', { type: 'button', class: 'btn ghost', text: 'กลับเป็นค่าเริ่มต้น', onclick: function () { reset(); changePlan(); } })]);
@@ -356,7 +384,7 @@
     }
     line('เงินเดือนต่อเดือน', cur.salary / 12, bst.salary / 12);
     line('เงินเดือนต่อปี', cur.salary, bst.salary);
-    if (S.rent + S.interest > 0) line('ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายเจ้าของ', cur.rent + cur.interest, bst.rent + bst.interest);
+    if (E('rent') + E('interest') > 0) line('ค่าเช่าและดอกเบี้ยที่บริษัทจ่ายเจ้าของ', cur.rent + cur.interest, bst.rent + bst.interest);
     if (cur.fee > 0.5) line('ค่าวิชาชีพ 40(6) ที่บริษัทจ่ายเจ้าของ', cur.fee, bst.fee);
     line('กำไรสุทธิของบริษัท', cur.taxable, bst.taxable);
     line('ภาษีเงินได้นิติบุคคล', cur.cit, bst.cit);
@@ -364,7 +392,7 @@
     line('เงินปันผลจ่าย', cur.dividend, bst.dividend);
     line('ภาษีเงินปันผล 10%', a.div, ab.div);
     if (cur.credit + bst.credit > 0.5) line('เครดิตภาษีเงินปันผลที่ได้', cur.credit, bst.credit);
-    if (S.bonusAccrue > 0) line('โบนัสค้างจ่ายที่บริษัทหักปีนี้', cur.bonusAccrue, bst.bonusAccrue);
+    if (E('bonusAccrue') > 0) line('โบนัสค้างจ่ายที่บริษัทหักปีนี้', cur.bonusAccrue, bst.bonusAccrue);
     if (S.bonusPrior > 0) line('โบนัสของปีก่อนที่ได้รับปีนี้', cur.bonusPrior, bst.bonusPrior);
     if (a.loan + ab.loan > 0.5) line('ภาษีจากดอกเบี้ยเงินกู้ยืมกรรมการ (SBT + ภาษีนิติบุคคล)', a.loanTax, ab.loanTax);
     line('ภาษีเงินได้บุคคลธรรมดาของเจ้าของ', a.own - a.deferred, ab.own - ab.deferred);
@@ -411,13 +439,13 @@
       out.push('ดอกเบี้ยไม่ต้องบันทึกบัญชีและไม่ต้องจ่ายจริง แต่ต้องบวกดอกเบี้ยตามราคาตลาดเป็นรายได้ใน ภ.ง.ด.50 และยื่น ภ.ธ.40 (มาตรา 65 ทวิ (4)) ยอดเงินกู้ยืมกรรมการแสดงเป็นลูกหนี้ในงบการเงิน');
     }
     if (cur.fee > 0.5) out.push(profNote());
-    if (S.bonusAccrue > 0) {
-      out.push('โบนัสค้างจ่าย ' + b(S.bonusAccrue) + ' บาท บริษัทหักรายจ่ายปีนี้ เจ้าของเสียภาษีปีหน้าประมาณ ' + b(cur.deferredPit) + ' บาท (ประมาณจากเงินได้ปีนี้) ถ้าตั้งเท่ากันทุกปี ประโยชน์จริงคือเลื่อนภาษีหนึ่งปี และเกลี่ยเงินได้ในปีที่กำไรสูงผิดปกติ');
+    if (E('bonusAccrue') > 0) {
+      out.push('โบนัสค้างจ่าย ' + b(E('bonusAccrue')) + ' บาท บริษัทหักรายจ่ายปีนี้ เจ้าของเสียภาษีปีหน้าประมาณ ' + b(cur.deferredPit) + ' บาท (ประมาณจากเงินได้ปีนี้) ถ้าตั้งเท่ากันทุกปี ประโยชน์จริงคือเลื่อนภาษีหนึ่งปี และเกลี่ยเงินได้ในปีที่กำไรสูงผิดปกติ');
       out.push('โบนัสค้างจ่ายหักเป็นรายจ่ายได้เมื่อ ณ วันสิ้นรอบบัญชีมีหน้าที่ต้องจ่ายและจำนวนแน่นอน (มีมติหรือหลักเกณฑ์) และจ่ายจริงภายหลัง พร้อมหักภาษี ณ ที่จ่ายตอนจ่าย โบนัสที่จัดสรรจากกำไรในฐานะผู้ถือหุ้นอาจหักไม่ได้');
     }
     if (a.retained > 0.5 && a.loan < 0.5) out.push('เงินที่เก็บไว้ในบริษัท ' + b(a.retained) + ' บาท ยังไม่ได้เสียภาษีเงินปันผล ถ้าจ่ายภายหลังจะเสียอีกประมาณ ' + b(a.retained * S.divWht) + ' บาท');
-    if (S.rent > S.rentCap) out.push('ค่าเช่า ' + b(S.rent) + ' บาท เกินค่าเช่าตลาดที่กรอกไว้ ' + b(S.rentCap) + ' บาท ส่วนที่เกินอาจถูกตัดเป็นรายจ่ายต้องห้าม');
-    if (S.interest > S.intCap) out.push('ดอกเบี้ย ' + b(S.interest) + ' บาท เกินดอกเบี้ยที่สมเหตุสมผลที่กรอกไว้ ' + b(S.intCap) + ' บาท');
+    if (E('rent') > E('rentCap')) out.push('ค่าเช่า ' + b(S.rent) + ' บาท เกินค่าเช่าตลาดที่กรอกไว้ ' + b(S.rentCap) + ' บาท ส่วนที่เกินอาจถูกตัดเป็นรายจ่ายต้องห้าม');
+    if (E('interest') > E('intCap')) out.push('ดอกเบี้ย ' + b(S.interest) + ' บาท เกินดอกเบี้ยที่สมเหตุสมผลที่กรอกไว้ ' + b(S.intCap) + ' บาท');
     out.push('เงินเดือนกรรมการต้องสมควรกับหน้าที่งาน มีมติหรือสัญญาจ้าง และหักภาษี ณ ที่จ่ายนำส่ง ภ.ง.ด.1 ทุกเดือน');
     U.fill($('o-notes'), out.map(function (t) { return h('li', {}, U.phrase(t)); }));
   }
@@ -468,11 +496,11 @@
 
   function buildChunkControls() {
     var fExtract = U.moneyField({
-      label: 'เงินก้อนที่จะเอาออกเพิ่ม', max: function () { return chunkRoom(); },
-      get: function () { return S.extract; }, set: function (v) { want('extract', v); },
+      label: 'เงินก้อนที่จะเอาออกเพิ่ม', max: Infinity,
+      get: function () { return W.extract; }, set: function (v) { want('extract', v); fit(); },
       slider: { max: function () { return chunkRoom(); }, curve: 1, round: function (v) { return U.roundTo(v, 10000); } },
       hint: function () {
-        return (W.extract - S.extract > 0.5 ? 'ตั้งไว้ ' + b(W.extract) + ' บาท แต่กำไรที่เหลือเอาออกได้เท่านี้ · ' : '') + 'วัดที่กำไรก่อนภาษีของบริษัท เทียบกับตอนนี้ที่เงินก้อนนี้ยังค้างอยู่ในบริษัท';
+        return (W.extract - S.extract > 0.5 ? 'กำไรที่เหลือเอาออกได้ไม่ถึง ตอนนี้คิดที่ ' + b(S.extract) + ' บาท · ' : '') + 'วัดที่กำไรก่อนภาษีของบริษัท เทียบกับตอนนี้ที่เงินก้อนนี้ยังค้างอยู่ในบริษัท';
       }, change: changeChunk
     });
     var fExDiv = U.segField({
@@ -481,16 +509,25 @@
     });
     pnlChunk = U.panel($('k-controls'), 'บริษัทและกรรมการ', [
       fExtract,
+      { group: 'ช่องทางที่เอาออกได้', items: [
+        fUse('useSalary', 'เพิ่มเงินเดือน / โบนัส', null, changeChunk),
+        fUse('useBonus', 'โบนัสค้างจ่าย (ได้ปีหน้า)', null, changeChunk),
+        fUse('useFee', 'ค่าวิชาชีพ 40(6)', 'เจ้าของมีใบอนุญาตและทำงานวิชาชีพให้โปรเจกต์ของบริษัท', changeChunk),
+        fUse('useRent', 'ค่าเช่า', 'เจ้าของมีทรัพย์สินให้บริษัทเช่าจริง เช่น รถ อาคาร ที่ดิน', changeChunk),
+        fRentCap(changeChunk),
+        fUse('useInt', 'ดอกเบี้ยเงินกู้กรรมการ', 'กรรมการมีเงินให้บริษัทกู้จริง ถ้าไม่มีเงินให้กู้ ให้ติ๊กออก', changeChunk),
+        fIntCap(changeChunk),
+        fUse('useDiv', 'เงินปันผล', null, changeChunk)
+      ] },
       fProfit(changeChunk),
       fSalary(changeChunk, 'เงินเดือนที่กรรมการรับอยู่ ต่อเดือน'),
       { group: 'บริษัท', items: [fSme(changeChunk), money('ภาษีที่บริษัทถูกหัก ณ ที่จ่ายทั้งปี', 'whtCorp', changeChunk), fRefCorp(changeChunk), money('ขาดทุนสะสมยกมา', 'lossCarry', changeChunk)] },
       { group: 'กรรมการ', items: [money('ค่าลดหย่อนรวมของกรรมการ', 'allowances', changeChunk), money('เงินเดือนจากที่อื่นต่อปี', 'otherSalary', changeChunk), money('เงินได้อื่นต่อปี', 'otherIncome', changeChunk), money('ค่าใช้จ่ายของเงินได้อื่น', 'otherIncomeExp', changeChunk), money('ภาษีที่ถูกหัก ณ ที่จ่ายจากที่อื่น', 'otherWht', changeChunk), fRefP(changeChunk)] },
       fProf(changeChunk, true),
-      { details: 'ที่รับอยู่แล้ว เพดาน และวิธีเสียภาษี', items: [
+      { details: 'ที่รับอยู่แล้ว และวิธีเสียภาษี', items: [
         { group: 'ที่บริษัทจ่ายให้อยู่แล้ว', items: [fRent(changeChunk), fInt(changeChunk), money('เงินปันผลที่รับอยู่แล้วต่อปี', 'dividend', changeChunk),
-          money('โบนัสค้างจ่ายที่ตั้งไว้แล้วปีนี้', 'bonusAccrue', changeChunk, { hint: 'บริษัทหักรายจ่ายปีนี้ จ่ายจริงปีหน้า' }),
+          money('โบนัสค้างจ่ายที่ตั้งไว้แล้วปีนี้', 'bonusAccrue', changeChunk, { hint: 'บริษัทหักรายจ่ายปีนี้ จ่ายจริงปีหน้า', show: function () { return on('useBonus'); } }),
           money('โบนัสของปีก่อนที่ได้รับปีนี้', 'bonusPrior', changeChunk, { hint: 'เป็นเงินได้ 40(1) ของกรรมการปีนี้' })] },
-        { group: 'เพดานที่สมเหตุสมผล', items: [money('ค่าเช่าตลาดต่อปี', 'rentCap', changeChunk, { hint: 'ค่าเช่าที่เกินนี้ถือว่าเอาออกทางค่าเช่าไม่ได้เต็มจำนวน' }), money('ดอกเบี้ยที่สมเหตุสมผลต่อปี', 'intCap', changeChunk)] },
         { group: 'วิธีเสียภาษี', items: [fIntMethod(changeChunk), fExDiv] }
       ] }
     ], [h('button', { type: 'button', class: 'btn ghost', text: 'กลับเป็นค่าเริ่มต้น', onclick: function () { reset(); changeChunk(); } })]);
@@ -529,6 +566,11 @@
       var msg = chunkRoom() > 0 ? 'ใส่จำนวนเงินที่จะเอาออกจากบริษัท' : 'บริษัทไม่มีกำไรเหลือให้เอาออก ลองเพิ่มกำไรหรือลดเงินเดือนที่รับอยู่';
       U.fill(host, [h('p', { class: 'v-main', text: msg })]);
       window.App.bar('chunk', msg);
+      return;
+    }
+    if (x.methods.length === 1) {
+      U.fill(host, [h('p', { class: 'v-main', text: 'ติ๊กเลือกช่องทางที่เอาออกได้อย่างน้อยหนึ่งทาง' })]);
+      window.App.bar('chunk', 'ยังไม่ได้เลือกช่องทาง');
       return;
     }
     var best = x.best;
