@@ -173,13 +173,17 @@
     });
     var salMode = U.segField({
       label: 'เงินเดือนที่บริษัทจ่ายให้คุณ',
-      options: [{ v: 'auto', t: 'หาจุดที่ภาษีต่ำสุด' }, { v: 'manual', t: 'กำหนดเอง' }],
+      options: [{ v: 'auto', t: 'หาจุดที่ภาษีต่ำสุด' }, { v: 'credit', t: 'ใช้เครดิตพอดี' }, { v: 'manual', t: 'กำหนดเอง' }],
       get: function () { return S.salaryMode; },
       set: function (v) {
         if (v === 'manual' && S.salaryMode !== 'manual') { var c0 = T.calcCompany(S); S.salary = U.roundTo(c0.payType === 'mix' ? c0.ownerSal : c0.salary, 12000); }
         S.salaryMode = v;
       },
-      hint: 'เงินเดือนเป็นค่าใช้จ่ายของบริษัท ช่วยลดภาษีนิติบุคคล และเป็นเงินได้ของคุณที่ต้องเสียภาษีบุคคลธรรมดา',
+      hint: function () {
+        return S.salaryMode === 'credit'
+          ? 'จ่ายคุณจนบริษัทเหลือกำไรพอให้ภาษีนิติบุคคลเท่าภาษีที่ถูกหัก ณ ที่จ่าย ไม่ต้องขอคืนภาษี ใช้ได้กับเงินเดือน ค่าวิชาชีพ และแบบผสม ถ้าไม่มีภาษีถูกหักหรือเลือกขอคืน โปรแกรมใช้จุดภาษีต่ำสุดแทน'
+          : 'เงินเดือนเป็นค่าใช้จ่ายของบริษัท ช่วยลดภาษีนิติบุคคล และเป็นเงินได้ของคุณที่ต้องเสียภาษีบุคคลธรรมดา';
+      },
       change: function () { pnl.sync(); change(); }
     });
     var salF = U.moneyField({
@@ -356,11 +360,11 @@
     if (co.profitBeforeOwner > 0 && P.revenue > 0) {
       var line = co.salary < 1
         ? ['ถ้าจด: ไม่ต้องจ่ายเงินเดือนให้ตัวเอง เอากำไรออกเป็นเงินปันผลเสียน้อยกว่า']
-        : ['ถ้าจด: บริษัทจ่าย' + payWord(co) + 'คุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
-          ' บาทต่อเดือน ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
+        : ['ถ้าจด: บริษัทจ่าย' + payWord(co) + 'คุณ' + (co.salaryMode !== 'manual' ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.salary / 12, 100)) }),
+          ' บาทต่อเดือน ' + modeWord(co) + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
       // เก็บกำไรไว้ในบริษัท: ภาษีปันผลยังไม่เสีย แต่เงินสดถึงมือน้อยลง
-      if (co.payType === 'mix' && co.salary >= 1) line = ['ถ้าจด: บริษัทจ่ายเงินเดือนคุณ' + (co.salaryAuto ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.ownerSal / 12, 100)) }),
-        ' บาทต่อเดือน และค่าวิชาชีพ ', h('b', { text: b(U.roundTo(co.ownerFee, 1000)) }), ' บาทต่อปี ' + (co.salaryAuto ? 'ซึ่งภาษีรวมต่ำสุด ' : '') + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
+      if (co.payType === 'mix' && co.salary >= 1) line = ['ถ้าจด: บริษัทจ่ายเงินเดือนคุณ' + (co.salaryMode !== 'manual' ? 'ประมาณ ' : ' '), h('b', { text: b(U.roundTo(co.ownerSal / 12, 100)) }),
+        ' บาทต่อเดือน และค่าวิชาชีพ ', h('b', { text: b(U.roundTo(co.ownerFee, 1000)) }), ' บาทต่อปี ' + modeWord(co) + 'เป็นค่าใช้จ่ายของบริษัทและเป็นเงินได้ของคุณ'];
       if (co.loan > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
         ' บาท ในนั้นเป็นเงินกู้จากบริษัท ' + b(co.loan) + ' บาทที่ต้องคืน']);
       else if (co.retained > 0.5) line = line.concat([' · เงินสดถึงมือคุณปีนี้ ', h('b', { text: b(co.cash) }),
@@ -373,11 +377,11 @@
       var d = cp.r.routeCost - co.routeCost;
       var t2 = cp.same
         ? ['แผนนี้เหลือกำไรให้บริษัทพอใช้ภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาทหมดแล้ว ไม่ต้องขอคืน']
-        : ['แผนใช้เครดิตพอดี: จ่าย' + payWord(cp.r) + 'คุณ ', h('b', { text: b(U.roundTo(cp.salary / 12, 100)) }), ' บาทต่อเดือน บริษัทเหลือกำไร ' + b(cp.keep) + ' บาท เสียภาษีนิติเท่าภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาท ไม่ต้องขอคืน · ต้นทุนรวม' +
-          (Math.abs(d) < 0.5 ? 'เท่าแผนนี้' : (d > 0 ? 'มากกว่าแผนนี้ ' + b(d) : 'น้อยกว่าแผนนี้ ' + b(-d)) + ' บาท')];
-      var canUse = !cp.same && co.payType === '401';
+        : ['แผนใช้เครดิตพอดี: '].concat(payText(cp.r), [' บริษัทเหลือกำไร ' + b(cp.keep) + ' บาท เสียภาษีนิติเท่าภาษีที่ถูกหัก ' + b(co.whtCorp) + ' บาท ไม่ต้องขอคืน · ต้นทุนรวม' +
+          (Math.abs(d) < 0.5 ? 'เท่าแผนนี้' : (d > 0 ? 'มากกว่าแผนนี้ ' + b(d) : 'น้อยกว่าแผนนี้ ' + b(-d)) + ' บาท')]);
+      var canUse = !cp.same;
       act2 = h('div', { class: 'v-act' }, [h('span', {}, t2), canUse ? h('button', { type: 'button', class: 'btn ghost', text: 'ใช้แผนนี้', onclick: function () {
-        S.salaryMode = 'manual'; S.salary = Math.round(cp.salary); change(); window.App.say('compare', 'ตั้งเงินเดือนเป็น ' + b(cp.salary / 12) + ' บาทต่อเดือน ใช้เครดิตภาษีพอดี');
+        S.salaryMode = 'credit'; pnl.sync(); change(); window.App.say('compare', 'เปลี่ยนเป็นจ่ายแบบใช้เครดิตภาษีพอดีแล้ว');
       } }) : null]);
     }
     var ctx = [rw + ' ', h('b', { text: b(P.revenue) }), ' บาทต่อปี · ค่าใช้จ่ายจริงของส่วนนี้ ' + b(co.expense) + ' บาท'];
@@ -536,6 +540,12 @@
   }
 
   // บรรทัดวิธีคิดใต้บรรทัดภาษี: ค่าใช้จ่ายที่ใช้คิดภาษีไม่เท่ากับเงินที่จ่ายจริง (บุคคลธรรมดาเลือกหักเหมาได้ถ้ามากกว่า)
+  function modeWord(co) { return co.salaryMode === 'auto' ? 'ซึ่งภาษีรวมต่ำสุด ' : (co.salaryMode === 'credit' && co.creditPlan ? 'ซึ่งบริษัทเหลือกำไรพอใช้ภาษีที่ถูกหักหมด ' : ''); }
+  /** ข้อความเงินที่จ่ายเจ้าของ แยกเงินเดือนและค่าวิชาชีพเมื่อจ่ายแบบผสม */
+  function payText(co) {
+    if (co.payType === 'mix') return ['จ่ายเงินเดือนคุณ ', h('b', { text: b(U.roundTo(co.ownerSal / 12, 100)) }), ' บาทต่อเดือน และค่าวิชาชีพ ', h('b', { text: b(U.roundTo(co.ownerFee, 1000)) }), ' บาทต่อปี'];
+    return ['จ่าย' + payWord(co) + 'คุณ ', h('b', { text: b(U.roundTo(co.salary / 12, 100)) }), ' บาทต่อเดือน'];
+  }
   function payWord(co) { return co.payType === '406' ? 'ค่าวิชาชีพ' : (co.payType === 'mix' ? 'เงินเดือนและค่าวิชาชีพ' : 'เงินเดือน'); }
   function how(text) {
     return h('tr', { class: 'how' }, h('td', { colspan: '3', text: text }));

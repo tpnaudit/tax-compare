@@ -176,7 +176,7 @@
     o.feeCapPct = clamp(num(o.feeCapPct, 0.5), 0, 1);
     o.feeRevenue = sum(moved.filter(function (l) { return KINDS[l.kind].fee; }), 'amount');
     if (o.dividendMethod !== 'final' && o.dividendMethod !== 'credit') o.dividendMethod = 'auto';
-    o.salaryMode = o.salaryMode === 'manual' ? 'manual' : 'auto';
+    o.salaryMode = o.salaryMode === 'manual' || o.salaryMode === 'credit' ? o.salaryMode : 'auto'; // credit = เหลือกำไรพอใช้ภาษีที่ถูกหักหมด
     o.countDeferred = o.countDeferred === true;
     o.dirLoan = o.dirLoan === true;
     o.loanRate = clamp(num(o.loanRate, 0.015), 0, 1);
@@ -450,13 +450,20 @@
     return bestS;
   }
 
+  /** เงินที่จ่ายเจ้าของรวมที่ทำให้กำไรของบริษัทเหลือพอให้ภาษีนิติเท่าภาษีที่ถูกหัก (ไม่มีเครดิตหรือขอคืน = จุดภาษีต่ำสุด) */
+  function creditSalary(c) {
+    if (c.refundCorp || !(c.whtCorp > 0.5)) return bestSalary(c);
+    return clamp(c.P0 - profitForCit(c.whtCorp, c.sme), 0, Math.max(0, c.P0));
+  }
+
   /** ทางที่ 2: ทำในนามบริษัท */
   function calcCompany(p0) {
     var p = p0 && p0._norm ? p0 : normalize(p0), c = companyContext(p);
-    var auto = p.salaryMode !== 'manual';
-    var S = c.fixedSal !== null ? bestFee(c) : (auto ? bestSalary(c) : p.salary);
+    var auto = p.salaryMode === 'auto';
+    var S = p.salaryMode === 'credit' ? creditSalary(c) : (c.fixedSal !== null ? bestFee(c) : (auto ? bestSalary(c) : p.salary));
     var r = companyAt(c, S, true);
     r.salaryAuto = auto;
+    r.salaryMode = p.salaryMode;
     r.creditPlan = null;
     // แผนใช้เครดิตพอดี: เหลือกำไรให้ภาษีนิติบุคคลเท่าภาษีที่ถูกหักไว้ ส่วนที่เหลือจ่ายเจ้าของ
     if (!c.refundCorp && c.whtCorp > 0.5 && c.P0 > 0) {
@@ -502,7 +509,7 @@
     var q = scaleTo(p, x);
     var ind = calcIndividual(q);
     var c = companyContext(q);
-    var S = c.fixedSal !== null ? bestFee(c) : (q.salaryMode === 'manual' ? clamp(q.salary, 0, Math.max(0, c.P0)) : bestSalary(c));
+    var S = q.salaryMode === 'credit' ? creditSalary(c) : (c.fixedSal !== null ? bestFee(c) : (q.salaryMode === 'manual' ? clamp(q.salary, 0, Math.max(0, c.P0)) : bestSalary(c)));
     var tax = companyAt(c, S, false);
     return { x: x, individual: ind.routeCost, company: tax + c.K, companyTax: tax, salary: S };
   }
